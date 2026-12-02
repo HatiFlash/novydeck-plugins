@@ -44,10 +44,10 @@ fn mode_checked(settings:&Value)->Result<Mode,String>{match settings["mode"].as_
 #[allow(dead_code)]#[derive(Debug,Clone,PartialEq,Eq)]struct ActiveInfo{name:String,origin:Origin,rect:Rect}
 #[derive(Debug,Clone,PartialEq,Eq)]struct Open{origin:Origin,screen:Screen}
 #[derive(Debug,Default,PartialEq,Eq)]struct Plan{open:Vec<Open>,close:Vec<String>,alert:bool}
-/// Pure: current screen index for each wanted entry. Passes in order: name+rect, rect, name, index; one screen per entry.
+/// Pure: resolve each saved screen by name+rectangle, name, rectangle, then index; one screen per entry.
 fn resolve(list:&[Wanted],screens:&[Screen])->Vec<Option<usize>>{
     let mut out=vec![None;list.len()];let mut used=vec![false;screens.len()];
-    let rules:[fn(&Wanted,usize,&Screen)->bool;4]=[|w,_,s|w.name==s.name&&w.rect==s.rect,|w,_,s|w.rect==s.rect,|w,_,s|w.name==s.name,|w,i,_|w.index==i];
+    let rules:[fn(&Wanted,usize,&Screen)->bool;4]=[|w,_,s|w.name==s.name&&w.rect==s.rect,|w,_,s|w.name==s.name,|w,_,s|w.rect==s.rect,|w,i,_|w.index==i];
     for rule in rules{for (j,w) in list.iter().enumerate(){
         if out[j].is_some(){continue}
         if let Some(i)=screens.iter().enumerate().position(|(i,s)|!used[i]&&rule(w,i,s)){out[j]=Some(i);used[i]=true;}
@@ -59,7 +59,13 @@ fn targets<'a>(target:&Target,screens:&'a [Screen])->Vec<(&'a Screen,Origin)>{ma
     Target::All=>screens.iter().map(|s|(s,Origin::All)).collect(),
     Target::Others=>screens.iter().filter(|s|!s.primary).map(|s|(s,Origin::Others)).collect(),
     Target::Index(i)=>screens.get(*i).map(|s|(s,Origin::Index(*i))).into_iter().collect(),
-    Target::List(list)=>resolve(list,screens).into_iter().zip(list).filter_map(|(r,w)|r.map(|i|(&screens[i],Origin::Key(w.name.clone(),w.rect)))).collect()
+    Target::List(list)=>resolve(list,screens).into_iter().zip(list).filter_map(|(r,w)|r.map(|i|{
+        let screen=&screens[i];
+        if screen.name==w.name&&screen.rect!=w.rect{
+            eprintln!("oledsaver: saved rectangle for {} is stale ({:?}); using current rectangle {:?} for {}",w.name,w.rect,screen.rect,screen.name);
+        }
+        (screen,Origin::Key(w.name.clone(),w.rect))
+    })).collect()
 }}
 /// Active overlays this key controls (see Origin): by resolved screen name or by the origin that opened them.
 fn matching(target:&Target,screens:&[Screen],active:&[ActiveInfo])->Vec<String>{
@@ -201,8 +207,19 @@ fn main(){if let Err(e)=novydeck_sdk::run(Saver::default()){eprintln!("oledsaver
      assert!(targets(&Target::Index(2),&s).is_empty());}
  #[test]fn resolve_by_name_and_rect(){let s=three();
      assert_eq!(resolve(&wl(vec![wt("D3",2,3840),wt("D2",1,1920)]),&s),[Some(2),Some(1)]);
-     // same rect wins over same name when both exist on different screens
-     assert_eq!(resolve(&wl(vec![wt("D2",9,3840)]),&s),[Some(2)]);}
+     // A known name wins over a saved rectangle now occupied by a different screen.
+     assert_eq!(resolve(&wl(vec![wt("D2",9,3840)]),&s),[Some(1)]);}
+ #[test]fn stale_rectangle_prefers_display_name_and_uses_current_bounds(){
+     let screens=vec![
+         Screen{name:"DISPLAY1".into(),rect:Rect{left:0,top:0,right:2560,bottom:1440},primary:true},
+         Screen{name:"DISPLAY3".into(),rect:Rect{left:3840,top:236,right:4355,bottom:2156},primary:false},
+     ];
+     let saved=json!({"mode":"on","monitors":[{"name":"DISPLAY3","index":1,"x":0,"y":0,"w":2560,"h":1440}]});
+     let p=plan(&saved,&screens,&[]).unwrap();
+     assert_eq!(opened(&p),["DISPLAY3"]);
+     assert_eq!(p.open[0].screen.rect,screens[1].rect);
+     assert_eq!(p.open[0].origin,Origin::Key("DISPLAY3".into(),screens[0].rect));
+ }
  #[test]fn resolve_by_rect_after_rename(){let s=vec![at("D1",0,true),at("D7",1920,false)];
      assert_eq!(resolve(&wl(vec![wt("D2",1,1920)]),&s),[Some(1)]);}
  #[test]fn resolve_by_name_after_resolution_change(){let s=vec![at("D1",0,true),at("D2",5000,false)];
