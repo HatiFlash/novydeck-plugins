@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+- A saved monitor name now takes precedence over a stale saved rectangle. Overlays use the selected monitor's current bounds; a stale rectangle produces a diagnostic. When no name matches, the saved rectangle and then the index remain fallback choices. The inspector applies the same priority (one preselected screen per saved entry) and leaves existing settings untouched until modified / Le nom d'écran enregistré prévaut désormais sur un ancien rectangle. Le masque utilise les coordonnées actuelles de l'écran retenu ; un rectangle périmé est signalé dans le journal. Si le nom est introuvable, le rectangle puis l'index restent des recours. L'inspecteur applique la même priorité (un seul écran présélectionné par entrée enregistrée) et conserve les réglages existants tant qu'ils ne sont pas modifiés.
+- Existing single-monitor settings remain supported / Les anciens réglages à écran unique restent compatibles.
+
 ## 1.1.0
 - Choose which screens to black out: tick screens in the inspector, or pick "All except the main screen" (recommended for cinema mode: the Windows primary screen stays visible, whatever the numbering). Ticked screens are remembered by name, position and size, so OFF still finds them if numbering changes / Choix des écrans à masquer : cases à cocher, ou « Tous sauf l'écran principal » (recommandé en mode cinéma : l'écran principal Windows reste visible, quelle que soit la numérotation). Les écrans cochés sont mémorisés par nom, position et taille.
 - Cinema mode: monitor "All screens"; OFF also closes overlays opened with the same index even if the screen name/order changed, OFF "all" closes every overlay / Mode cinéma : « Tous les écrans » ; OFF ferme aussi les fenêtres ouvertes avec le même index même si le nom ou l'ordre des écrans a changé.
