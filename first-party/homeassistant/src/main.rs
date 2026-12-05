@@ -27,7 +27,100 @@ const TOGGLE: &str = "com.novydeck.homeassistant.toggle";
 const SERVICE: &str = "com.novydeck.homeassistant.service";
 const SENSOR: &str = "com.novydeck.homeassistant.state";
 const AUTO: &str = "com.novydeck.homeassistant.auto";
+const BRIGHTNESS: &str = "com.novydeck.homeassistant.brightness";
 const MAX_LIST: usize = 3000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Direction {
+    Up,
+    Down,
+}
+
+/// Plan local monotone : l'horloge est passée par l'appelant, sans état réseau ni thread WS.
+struct Brightness {
+    entity: String,
+    direction: Direction,
+    target: u8,
+    sent: Option<u8>,
+    in_flight: bool,
+    held: bool,
+    hold: bool,
+    next_step: Instant,
+    steps: usize,
+}
+impl Brightness {
+    fn start(settings: &Value, lookup: Lookup, now: Instant) -> Result<Self, &'static str> {
+        let id = settings["entity"].as_str().ok_or("Entité invalide")?;
+        if !id.starts_with("light.") || !entity(id) {
+            return Err("Entité invalide");
+        }
+        let direction = match settings["direction"].as_str().unwrap_or("up") {
+            "up" => Direction::Up,
+            "down" => Direction::Down,
+            _ => return Err("Direction invalide"),
+        };
+        let e = lookup.flatten().ok_or("État indisponible")?;
+        let base = match e.state.to_ascii_lowercase().as_str() {
+            "off" => 0,
+            "on" => {
+                let raw = e.attributes["brightness"]
+                    .as_u64()
+                    .filter(|n| *n <= 255)
+                    .ok_or("Luminosité indisponible")?;
+                ((raw * 100 + 127) / 255) as u8
+            }
+            _ => return Err("État indisponible"),
+        };
+        let mut plan = Self {
+            entity: id.to_owned(),
+            direction,
+            target: base,
+            sent: None,
+            in_flight: false,
+            held: true,
+            hold: settings["hold"].as_bool() != Some(false),
+            next_step: now + Duration::from_millis(400),
+            steps: 0,
+        };
+        plan.advance(1);
+        Ok(plan)
+    }
+    fn advance(&mut self, step: u8) {
+        self.target = match self.direction {
+            Direction::Up => self.target.saturating_add(step).min(100),
+            Direction::Down => self.target.saturating_sub(step),
+        };
+    }
+    fn at_bound(&self) -> bool {
+        self.target
+            == match self.direction {
+                Direction::Up => 100,
+                Direction::Down => 0,
+            }
+    }
+    fn tick(&mut self, now: Instant) {
+        if !self.held || !self.hold || self.at_bound() || now < self.next_step {
+            return;
+        }
+        // Une seule progression par tick : aucun rattrapage en rafale après un blocage.
+        self.steps += 1;
+        self.advance([1, 2, 4, 8][self.steps.saturating_sub(1).min(3)]);
+        self.next_step = now + Duration::from_millis(200);
+    }
+    fn ready(&self) -> bool {
+        !self.in_flight && self.sent != Some(self.target)
+    }
+}
+fn brightness_call(entity: &str, target: u8) -> (&'static str, Value) {
+    if target == 0 {
+        ("/api/services/light/turn_off", json!({"entity_id":entity}))
+    } else {
+        (
+            "/api/services/light/turn_on",
+            json!({"entity_id":entity,"brightness_pct":target}),
+        )
+    }
+}
 
 fn identifier(s: &str) -> bool {
     !s.is_empty()
@@ -390,9 +483,15 @@ struct Reply {
     job: Job,
     result: Result<usize, String>,
 }
+struct BrightReply {
+    context: String,
+    sequence: u64,
+    result: Result<(), &'static str>,
+}
 struct Key {
     action: String,
     settings: Value,
+    brightness: Option<Brightness>,
     pending: bool,
     /// Dernier libellé reçu/affiché (erreur d'action ou état en direct).
     label: String,
@@ -403,6 +502,10 @@ struct Home {
     inspectors: HashSet<String>,
     tx: Sender<Reply>,
     rx: Receiver<Reply>,
+    bright_tx: Sender<BrightReply>,
+    bright_rx: Receiver<BrightReply>,
+    bright_active: Option<u64>,
+    bright_sequence: u64,
     config: Config,
     vault: Arc<dyn Vault>,
     /// Écriture de `config.json` (injectable : hors Windows les tests n'ont pas de dossier de données).
@@ -424,11 +527,16 @@ struct Home {
 impl Home {
     fn with(config: Config, monitor: Monitor, vault: Arc<dyn Vault>) -> Self {
         let (tx, rx) = mpsc::channel();
+        let (bright_tx, bright_rx) = mpsc::channel();
         Self {
             keys: HashMap::new(),
             inspectors: HashSet::new(),
             tx,
             rx,
+            bright_tx,
+            bright_rx,
+            bright_active: None,
+            bright_sequence: 0,
             config,
             vault,
             persist: store_config,
@@ -511,6 +619,10 @@ impl Home {
     }
     /// Applique URL/jeton courants à la connexion unique (jamais d'accès réseau ici).
     fn reconfigure(&mut self) {
+        self.bright_active = None;
+        for key in self.keys.values_mut() {
+            key.brightness = None;
+        }
         let secret = self.load_secret();
         self.has_token = secret.is_some();
         self.mismatch = false;
@@ -749,6 +861,15 @@ impl Home {
             return None;
         }
         Some(match self.monitor.lookup(id) {
+            Some(Some(e)) if key.action == BRIGHTNESS => match e.state.as_str() {
+                "off" => "0 %".into(),
+                "on" => e.attributes["brightness"]
+                    .as_u64()
+                    .filter(|n| *n <= 255)
+                    .map(|n| format!("{} %", (n * 100 + 127) / 255))
+                    .unwrap_or_else(|| "Luminosité inconnue".into()),
+                _ => state_label(&e),
+            },
             Some(Some(e)) => state_label(&e),
             Some(None) => "Introuvable".into(),
             None => match self.monitor.status() {
@@ -809,14 +930,142 @@ impl Home {
             });
         });
     }
+    fn brightness_dispatch(&mut self) {
+        if self.bright_active.is_some() {
+            return;
+        }
+        for key in self.keys.values_mut() {
+            if key.brightness.as_ref().is_some_and(|p| {
+                !matches!(self.monitor.lookup(&p.entity), Some(Some(ref e)) if !matches!(e.state.to_ascii_lowercase().as_str(), "unavailable" | "unknown"))
+            }) { key.brightness = None; }
+        }
+        let Some((ctx, plan)) = self.keys.iter_mut().find_map(|(ctx, key)| {
+            let plan = key.brightness.as_mut()?;
+            if !plan.ready() {
+                return None;
+            }
+            plan.sent = Some(plan.target);
+            plan.in_flight = true;
+            Some((ctx.clone(), (plan.entity.clone(), plan.target)))
+        }) else {
+            return;
+        };
+        self.bright_sequence = self.bright_sequence.wrapping_add(1);
+        let sequence = self.bright_sequence;
+        self.bright_active = Some(sequence);
+        let config = self.config.clone();
+        let vault = self.vault.clone();
+        let sender = self.bright_tx.clone();
+        thread::spawn(move || {
+            let result = (|| {
+                let secret = vault.load()?.ok_or("Non connecté")?;
+                let (path, body) = brightness_call(&plan.0, plan.1);
+                request(&config, &secret, path, body)
+            })();
+            let _ = sender.send(BrightReply {
+                context: ctx,
+                sequence,
+                result,
+            });
+        });
+    }
+    fn brightness_replies(&mut self, sdk: &mut Client) -> Result<(), String> {
+        while let Ok(reply) = self.bright_rx.try_recv() {
+            if self.bright_active != Some(reply.sequence) {
+                continue;
+            }
+            self.bright_active = None;
+            let Some(key) = self.keys.get_mut(&reply.context) else {
+                continue;
+            };
+            let Some(plan) = key.brightness.as_mut() else {
+                continue;
+            };
+            if !plan.in_flight {
+                continue;
+            }
+            plan.in_flight = false;
+            if let Err(message) = reply.result {
+                // Pas de nouvelle tentative automatique après un échec réseau/HTTP.
+                key.brightness = None;
+                key.label = message.to_owned();
+                self.draw(&reply.context, sdk)?;
+                sdk.alert(&reply.context)?;
+            } else if !plan.held && !plan.ready() {
+                key.brightness = None;
+            }
+        }
+        self.brightness_dispatch();
+        Ok(())
+    }
+    fn brightness_down(&mut self, ctx: &str, now: Instant) -> Result<(), &'static str> {
+        let lookup = {
+            let key = self.keys.get(ctx).ok_or("Touche absente")?;
+            if key.action != BRIGHTNESS {
+                return Err("Action invalide");
+            }
+            let id = key.settings["entity"].as_str().unwrap_or("");
+            self.monitor.lookup(id)
+        };
+        self.brightness_down_with(ctx, lookup, now)
+    }
+    fn brightness_down_with(
+        &mut self,
+        ctx: &str,
+        lookup: Lookup,
+        now: Instant,
+    ) -> Result<(), &'static str> {
+        let key = self.keys.get_mut(ctx).ok_or("Touche absente")?;
+        if key.action != BRIGHTNESS {
+            return Err("Action invalide");
+        }
+        if key.brightness.as_ref().is_some_and(|p| p.held) {
+            return Ok(());
+        }
+        let fresh = Brightness::start(&key.settings, lookup, now)?;
+        if let Some(plan) = key.brightness.as_mut().filter(|p| p.entity == fresh.entity) {
+            // Re-appui rapide pendant qu'un appel précédent est encore en vol :
+            // on repart de la cible locale (monotone) sans lancer de seconde requête concurrente.
+            plan.direction = fresh.direction;
+            plan.hold = fresh.hold;
+            plan.held = true;
+            plan.steps = 0;
+            plan.next_step = now + Duration::from_millis(400);
+            plan.advance(1);
+        } else {
+            key.brightness = Some(fresh);
+        }
+        self.brightness_dispatch();
+        Ok(())
+    }
+    fn brightness_disappear(&mut self, ctx: &str) {
+        self.keys.remove(ctx); // abandonne aussi la cible coalescée ; l'appel déjà lancé peut terminer.
+    }
+    fn brightness_up(&mut self, ctx: &str) {
+        if let Some(key) = self.keys.get_mut(ctx).filter(|k| k.action == BRIGHTNESS) {
+            if let Some(plan) = key.brightness.as_mut() {
+                plan.held = false;
+                if !plan.ready() && !plan.in_flight {
+                    key.brightness = None;
+                }
+            }
+        }
+        // Flush de la dernière cible, sans reprise de rampe.
+        self.brightness_dispatch();
+    }
     fn insert_key(&mut self, ctx: &str, action: &str, raw: &Value) {
-        let settings = safe_settings(raw);
+        let settings = if action == BRIGHTNESS {
+            raw.clone()
+        } else {
+            safe_settings(raw)
+        };
         let auto = (action == AUTO).then(|| Auto::new(&settings));
         self.keys.insert(
             ctx.to_owned(),
             Key {
                 action: action.to_owned(),
                 settings,
+                brightness: None,
                 pending: false,
                 label: String::new(),
                 auto,
@@ -835,12 +1084,22 @@ impl Plugin for Home {
                 self.draw(&ctx, sdk)?;
             }
             "willDisappear" => {
-                self.keys.remove(&ctx);
+                self.brightness_disappear(&ctx);
             }
             "didReceiveSettings" => {
                 self.observe(event.settings());
-                let settings = safe_settings(event.settings());
                 if let Some(key) = self.keys.get_mut(&ctx) {
+                    if !event.action.is_empty() && event.action != key.action {
+                        return Ok(());
+                    }
+                    let settings = if key.action == BRIGHTNESS {
+                        event.settings().clone()
+                    } else {
+                        safe_settings(event.settings())
+                    };
+                    if key.action == BRIGHTNESS && key.settings != settings {
+                        key.brightness = None;
+                    }
                     if key.action == AUTO && key.settings != settings {
                         let mut auto = Auto::new(&settings);
                         auto.suppress_initial = true;
@@ -916,9 +1175,26 @@ impl Plugin for Home {
                     _ => {}
                 }
             }
+            "keyDown"
+                if self.keys.get(&ctx).is_some_and(|k| {
+                    k.action == BRIGHTNESS && (event.action.is_empty() || event.action == k.action)
+                }) =>
+            {
+                if let Err(message) = self.brightness_down(&ctx, Instant::now()) {
+                    if let Some(key) = self.keys.get_mut(&ctx) {
+                        key.label = message.to_owned();
+                    }
+                    self.draw(&ctx, sdk)?;
+                    sdk.alert(&ctx)?;
+                }
+            }
             "keyUp" => {
                 if let Some(key) = self.keys.get(&ctx) {
+                    if !event.action.is_empty() && event.action != key.action {
+                        return Ok(());
+                    }
                     match key.action.as_str() {
+                        BRIGHTNESS => self.brightness_up(&ctx),
                         TOGGLE => self.schedule(&ctx, Job::Toggle, None),
                         SERVICE => self.schedule(&ctx, Job::Service, None),
                         _ => {}
@@ -930,6 +1206,7 @@ impl Plugin for Home {
         Ok(())
     }
     fn tick(&mut self, sdk: &mut Client) -> Result<(), String> {
+        self.brightness_replies(sdk)?;
         while let Ok(reply) = self.rx.try_recv() {
             let Some(key) = self.keys.get_mut(&reply.context) else {
                 continue;
@@ -956,6 +1233,12 @@ impl Plugin for Home {
         // Connexion en direct : au plus un passage toutes les 200 ms (cadence de l'hôte).
         let now = Instant::now();
         self.last_tick = now;
+        for key in self.keys.values_mut() {
+            if let Some(plan) = key.brightness.as_mut() {
+                plan.tick(now);
+            }
+        }
+        self.brightness_dispatch();
         let contexts: Vec<String> = self.keys.keys().cloned().collect();
         for ctx in contexts {
             let Some(key) = self.keys.get(&ctx) else {
@@ -1018,6 +1301,188 @@ mod tests {
             state: state.into(),
             attributes: json!({"unit_of_measurement":"°C", "friendly_name":"Salon"}),
         }
+    }
+    #[test]
+    fn brightness_plan_rejects_unknown_and_handles_ramp_release_disappear() {
+        let now = Instant::now();
+        let settings = json!({"entity":"light.salon","direction":"up","hold":true});
+        assert!(Brightness::start(&settings, None, now).is_err());
+        assert!(Brightness::start(&settings, Some(None), now).is_err());
+        assert!(Brightness::start(&settings, Some(Some(ent("unknown"))), now).is_err());
+        assert!(Brightness::start(&settings, Some(Some(ent("on"))), now).is_err());
+        let e = Entity {
+            state: "on".into(),
+            attributes: json!({"brightness":128}),
+        };
+        let mut p = Brightness::start(&settings, Some(Some(e)), now).unwrap();
+        assert_eq!(p.target, 51);
+        assert_eq!(p.entity, "light.salon");
+        p.tick(now + Duration::from_millis(399));
+        assert_eq!(p.target, 51);
+        p.tick(now + Duration::from_millis(400));
+        assert_eq!(p.target, 52);
+        p.in_flight = true;
+        p.sent = Some(51);
+        assert!(!p.ready());
+        p.tick(now + Duration::from_millis(600));
+        assert_eq!(p.target, 54);
+        p.in_flight = false;
+        assert!(p.ready()); // un seul dernier envoi, pas un envoi par pas
+        p.held = false;
+        p.tick(now + Duration::from_secs(5));
+        assert_eq!(p.target, 54);
+        let down = json!({"entity":"light.salon","direction":"down","hold":false});
+        let mut p = Brightness::start(
+            &down,
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":1}),
+            })),
+            now,
+        )
+        .unwrap();
+        assert_eq!(p.target, 0);
+        p.tick(now + Duration::from_secs(5));
+        assert_eq!(p.target, 0);
+        assert_eq!(
+            brightness_call("light.salon", 0),
+            (
+                "/api/services/light/turn_off",
+                json!({"entity_id":"light.salon"})
+            )
+        );
+        assert_eq!(
+            brightness_call("light.salon", 100),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.salon","brightness_pct":100})
+            )
+        );
+    }
+    #[test]
+    fn brightness_lifecycle_stops_without_network_on_disappearance() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        let now = Instant::now();
+        assert!(home.brightness_down("ctx", now).is_err()); // monitor non connecté
+        home.keys.get_mut("ctx").unwrap().brightness = Some(
+            Brightness::start(
+                &json!({"entity":"light.salon","direction":"up"}),
+                Some(Some(Entity {
+                    state: "off".into(),
+                    attributes: json!({}),
+                })),
+                now,
+            )
+            .unwrap(),
+        );
+        home.brightness_up("ctx");
+        assert!(home.keys["ctx"].brightness.as_ref().is_none_or(|p| !p.held));
+        home.brightness_disappear("ctx"); // willDisappear
+        assert!(!home.keys.contains_key("ctx"));
+    }
+    #[test]
+    fn brightness_cancels_on_reconfigure_validates_action_and_handles_quick_repress() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up","hold":true}),
+        );
+        home.insert_key("toggle", TOGGLE, &json!({"entity":"light.salon"}));
+        let now = Instant::now();
+        // Action non-luminosité refusée sur brightness_down.
+        assert_eq!(home.brightness_down("toggle", now), Err("Action invalide"));
+        let on_50 = || {
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            }))
+        };
+        // Re-appui rapide après keyUp pendant qu'un appel est encore en vol :
+        // repart de la cible locale (51 -> 52) sans lancer de seconde requête, et ignore un doublon keyDown.
+        let mut plan = Brightness::start(
+            &json!({"entity":"light.salon","direction":"up","hold":true}),
+            on_50(),
+            now,
+        )
+        .unwrap();
+        plan.in_flight = true;
+        plan.sent = Some(51);
+        home.keys.get_mut("ctx").unwrap().brightness = Some(plan);
+        home.bright_active = Some(42);
+        home.brightness_up("ctx");
+        assert!(!home.keys["ctx"].brightness.as_ref().unwrap().held);
+        home.brightness_down_with("ctx", on_50(), now + Duration::from_millis(50))
+            .unwrap();
+        let active = home.keys["ctx"].brightness.as_ref().unwrap();
+        assert!(active.held && active.in_flight && active.sent == Some(51) && active.target == 52);
+        home.brightness_down_with("ctx", on_50(), now + Duration::from_millis(60))
+            .unwrap();
+        assert_eq!(home.keys["ctx"].brightness.as_ref().unwrap().target, 52);
+        // Reconfiguration : annule toute rampe et libère bright_active.
+        home.reconfigure();
+        assert!(home.keys["ctx"].brightness.is_none());
+        assert_eq!(home.bright_active, None);
+    }
+    #[test]
+    fn brightness_rest_payload_reaches_only_local_server() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let config = cfg(&format!("http://127.0.0.1:{port}"));
+        let secret = secret(Some(&format!("http://127.0.0.1:{port}")));
+        let server = std::thread::spawn(move || {
+            for (expected, pct) in [("turn_on", Some(51)), ("turn_off", None)] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut bytes = Vec::new();
+                let mut chunk = [0; 2048];
+                loop {
+                    let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0);
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if let Some(split) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&bytes[..split]);
+                        let length = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().ok())
+                                    .flatten()
+                            })
+                            .unwrap();
+                        if bytes.len() < split + 4 + length {
+                            continue;
+                        }
+                        let path = headers.lines().next().unwrap();
+                        assert!(path.contains(&format!("/api/services/light/{expected}")));
+                        let body: Value =
+                            serde_json::from_slice(&bytes[split + 4..split + 4 + length]).unwrap();
+                        assert_eq!(body["entity_id"], "light.salon");
+                        assert_eq!(body.get("brightness_pct").and_then(Value::as_u64), pct);
+                        break;
+                    }
+                }
+                stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]",
+                    )
+                    .unwrap();
+            }
+        });
+        for target in [51, 0] {
+            let (path, body) = brightness_call("light.salon", target);
+            request(&config, &secret, path, body).unwrap();
+        }
+        server.join().unwrap();
     }
     #[test]
     fn url_validation() {
