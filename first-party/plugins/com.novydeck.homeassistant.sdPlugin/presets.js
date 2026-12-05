@@ -180,7 +180,171 @@
     };
   }
 
-  const api = { TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout };
+  const SCENE_KINDS = Object.freeze(['light_effect', 'select_option', 'scene']);
+  const FOLDER_MAX_ITEMS = 200;
+  const FOLDER_DEFAULT_PAGE_SIZE = 12;
+
+  function isEntityAvailable(ent, connected = true) {
+    if (connected === false || !ent || typeof ent !== 'object') return false;
+    if (typeof ent.id !== 'string' || !ent.id.includes('.')) return false;
+    if (typeof ent.state !== 'string') return false;
+    const st = ent.state.trim().toLowerCase();
+    return st.length > 0 && st !== 'unavailable' && st !== 'unknown';
+  }
+
+  function findEntity(entities, id) {
+    if (!Array.isArray(entities) || typeof id !== 'string' || !id) return null;
+    return entities.find((e) => e && e.id === id) || null;
+  }
+
+  function extractStringList(ent, key) {
+    const raw = Array.isArray(ent[key])
+      ? ent[key]
+      : (ent.attributes && Array.isArray(ent.attributes[key]) ? ent.attributes[key] : []);
+    const out = [];
+    for (const v of raw) {
+      if (typeof v === 'string' && v.length > 0 && v.length <= 128) out.push(v);
+    }
+    return out;
+  }
+
+  function clampMaxItems(options) {
+    const req = options && Number.isInteger(options.maxItems) && options.maxItems > 0 ? options.maxItems : FOLDER_MAX_ITEMS;
+    return Math.min(req, FOLDER_MAX_ITEMS);
+  }
+
+  /** Filtre les entités scene.* par préfixe littéral non vide (aucune regex). */
+  function listScenesByPrefix(entities, prefix, options) {
+    if (!Array.isArray(entities) || typeof prefix !== 'string') return [];
+    const raw = prefix.trim();
+    if (!raw) return [];
+    const full = raw.startsWith('scene.') ? raw : `scene.${raw}`;
+    if (full.length <= 'scene.'.length) return [];
+    const max = options && options.maxItems === Infinity ? Infinity : clampMaxItems(options);
+    const out = [];
+    for (const e of entities) {
+      if (!e || typeof e.id !== 'string') continue;
+      if (domainOf(e.id) !== 'scene') continue;
+      if (e.id.startsWith(full)) {
+        out.push(e);
+        if (out.length >= max) break;
+      }
+    }
+    return out;
+  }
+
+  /** Résout une source de scènes/effets/options sans écriture si hors ligne/inconnu/indisponible. */
+  function resolveSceneSource(source, entities, options) {
+    const fail = (reason) => ({ ok: false, writable: false, reason, items: [], total: 0, truncated: false });
+    const connected = !(options && options.connected === false);
+    if (!connected) return fail('offline');
+    if (!source || typeof source !== 'object') return fail('invalid_source');
+    const kind = source.kind;
+    const max = clampMaxItems(options);
+
+    if (kind === 'light_effect' || kind === 'select_option') {
+      const id = typeof source.entity === 'string' ? source.entity.trim() : '';
+      const dom = domainOf(id);
+      const validDom = kind === 'light_effect' ? dom === 'light' : (dom === 'select' || dom === 'input_select');
+      if (!id || !validDom) return fail('invalid_domain');
+      const ent = findEntity(entities, id);
+      if (!ent) return fail('unknown_entity');
+      if (!isEntityAvailable(ent, true)) return fail('unavailable');
+      const values = extractStringList(ent, kind === 'light_effect' ? 'effect_list' : 'options');
+      const sliced = values.slice(0, max);
+      const items = sliced.map((val, idx) => ({ id: String(idx), label: val, value: val, entity: ent.id, kind }));
+      return { ok: true, writable: true, kind, entity: ent.id, items, total: values.length, truncated: values.length > max };
+    }
+
+    if (kind === 'scene') {
+      let matched = [];
+      if (Array.isArray(source.entities) && source.entities.length > 0) {
+        for (const rawId of source.entities) {
+          if (typeof rawId !== 'string' || domainOf(rawId) !== 'scene') continue;
+          const ent = findEntity(entities, rawId);
+          if (ent && isEntityAvailable(ent, true)) matched.push(ent);
+        }
+        if (!matched.length) return fail('unavailable');
+      } else if (typeof source.entity === 'string' && source.entity.trim()) {
+        const id = source.entity.trim();
+        if (domainOf(id) !== 'scene') return fail('invalid_domain');
+        const ent = findEntity(entities, id);
+        if (!ent) return fail('unknown_entity');
+        if (!isEntityAvailable(ent, true)) return fail('unavailable');
+        matched = [ent];
+      } else if (typeof source.prefix === 'string') {
+        const raw = source.prefix.trim();
+        if (!raw || raw === 'scene.') return fail('invalid_prefix');
+        matched = listScenesByPrefix(entities, raw, { maxItems: Infinity }).filter((e) => isEntityAvailable(e, true));
+      } else {
+        return fail('missing_source');
+      }
+      const sliced = matched.slice(0, max);
+      const items = sliced.map((e, idx) => ({
+        id: String(idx),
+        label: typeof e.name === 'string' && e.name ? e.name : e.id,
+        value: e.id,
+        entity: e.id,
+        kind: 'scene',
+      }));
+      return { ok: true, writable: true, kind: 'scene', items, total: matched.length, truncated: matched.length > max };
+    }
+
+    return fail('invalid_kind');
+  }
+
+  /** Construit la commande HA d'une scène/effet/option ; refuse toute écriture si hors ligne/inconnu/indisponible. */
+  function buildSceneCommand(selection, entities, options) {
+    const fail = (reason) => ({ ok: false, writable: false, reason, command: null });
+    const connected = !(options && options.connected === false);
+    if (!connected) return fail('offline');
+    if (!selection || typeof selection !== 'object') return fail('invalid_selection');
+    const id = typeof selection.entity === 'string' ? selection.entity.trim() : '';
+    const ent = findEntity(entities, id);
+    if (!ent) return fail('unknown_entity');
+    if (!isEntityAvailable(ent, true)) return fail('unavailable');
+    const dom = domainOf(ent.id);
+
+    if (selection.kind === 'light_effect') {
+      if (dom !== 'light') return fail('invalid_domain');
+      if (typeof selection.effect !== 'string' || !selection.effect || selection.effect.length > 128) return fail('invalid_effect');
+      return { ok: true, writable: true, command: { domain: 'light', service: 'turn_on', data: { entity_id: ent.id, effect: selection.effect } } };
+    }
+    if (selection.kind === 'select_option') {
+      if (dom !== 'select' && dom !== 'input_select') return fail('invalid_domain');
+      if (typeof selection.option !== 'string' || !selection.option || selection.option.length > 128) return fail('invalid_option');
+      return { ok: true, writable: true, command: { domain: dom, service: 'select_option', data: { entity_id: ent.id, option: selection.option } } };
+    }
+    if (selection.kind === 'scene') {
+      if (dom !== 'scene') return fail('invalid_domain');
+      return { ok: true, writable: true, command: { domain: 'scene', service: 'turn_on', data: { entity_id: ent.id } } };
+    }
+    return fail('invalid_kind');
+  }
+
+  /** Pagination déterministe (sans perte ni déduplication) pour listes > 15 éléments. */
+  function paginateItems(items, page = 0, pageSize = FOLDER_DEFAULT_PAGE_SIZE) {
+    const list = Array.isArray(items) ? items : [];
+    const size = Number.isInteger(pageSize) && pageSize > 0 ? pageSize : FOLDER_DEFAULT_PAGE_SIZE;
+    const total = list.length;
+    const pageCount = Math.max(1, Math.ceil(total / size));
+    const cur = Number.isInteger(page) ? Math.min(Math.max(0, page), pageCount - 1) : 0;
+    return {
+      page: cur,
+      pageCount,
+      pageSize: size,
+      total,
+      hasPrev: cur > 0,
+      hasNext: cur < pageCount - 1,
+      items: list.slice(cur * size, (cur + 1) * size),
+    };
+  }
+
+  const api = {
+    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
+    domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
+    isEntityAvailable, listScenesByPrefix, resolveSceneSource, buildSceneCommand, paginateItems,
+  };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HAPresets = api;
 })(typeof self !== 'undefined' ? self : this);
