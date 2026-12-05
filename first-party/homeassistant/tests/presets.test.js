@@ -169,9 +169,20 @@ test('quelles cartes et quels champs pour quelle action', () => {
   const svc = P.layout(A.service);
   assert.deepEqual([svc.kind, svc.presets, svc.custom, svc.help, svc.title], ['service', true, true, true, 'serviceTitle']);
   const auto = P.layout(A.auto);
-  assert.deepEqual([auto.autoCard, auto.serviceCard, auto.target, auto.presets, auto.refresh], [true, false, false, false, false]);
+  assert.deepEqual([auto.autoCard, auto.serviceCard, auto.sceneCard, auto.entitiesCard, auto.target, auto.presets, auto.refresh], [true, false, false, true, false, false, false]);
+  const sc = P.layout(A.scene);
+  assert.deepEqual([sc.kind, sc.autoCard, sc.serviceCard, sc.sceneCard, sc.entitiesCard, sc.target, sc.presets, sc.custom, sc.help, sc.refresh, sc.title],
+    ['scene', false, false, true, false, false, false, false, false, false, 'sceneTitle']);
+  const sf = P.layout(A.scenes_folder);
+  assert.deepEqual([sf.kind, sf.autoCard, sf.serviceCard, sf.sceneCard, sf.entitiesCard, sf.target, sf.presets, sf.custom, sf.help, sf.refresh, sf.title],
+    ['scenes_folder', false, false, true, false, false, false, false, false, false, 'scenesFolderTitle']);
   // action absente ou inconnue : comme avant 1.2.1 (carte service complète)
-  for (const a of ['', undefined, 'x']) assert.equal(P.layout(a).kind, 'service');
+  for (const a of ['', undefined, 'x']) {
+    const l = P.layout(a);
+    assert.equal(l.kind, 'service');
+    assert.equal(l.sceneCard, false);
+    assert.equal(l.entitiesCard, true);
+  }
 });
 
 test('sources scènes : light.* expose effect_list et préserve accents/espaces sans déduplication incorrecte', () => {
