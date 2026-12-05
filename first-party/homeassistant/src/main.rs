@@ -29,6 +29,8 @@ const SENSOR: &str = "com.novydeck.homeassistant.state";
 const AUTO: &str = "com.novydeck.homeassistant.auto";
 const BRIGHTNESS: &str = "com.novydeck.homeassistant.brightness";
 const SCENE: &str = "com.novydeck.homeassistant.scene";
+const FOLDER: &str = "com.novydeck.homeassistant.scenes_folder";
+const MAX_FOLDER: usize = 200;
 const MAX_LIST: usize = 3000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -359,6 +361,159 @@ fn scene_call(
     Ok((path.to_owned(), body))
 }
 
+/// Session liée exclusivement à la touche encore visible ; les IDs ne portent jamais de commande.
+struct FolderSession {
+    id: String,
+    choices: Vec<Value>,
+}
+impl FolderSession {
+    fn choice(&self, payload: &Value) -> Result<&Value, &'static str> {
+        if payload["folderId"].as_str() != Some(&self.id) {
+            return Err("Dossier périmé");
+        }
+        let item = payload["itemId"].as_str().ok_or("Choix invalide")?;
+        let index = item.parse::<usize>().map_err(|_| "Choix invalide")?;
+        if item != index.to_string() || payload["index"].as_u64() != Some(index as u64) {
+            return Err("Choix invalide");
+        }
+        self.choices.get(index).ok_or("Choix invalide")
+    }
+}
+fn folder_choices(
+    settings: &Value,
+    lookup: &dyn Fn(&str) -> Lookup,
+    scenes: &[(String, Entity)],
+) -> Result<Vec<Value>, &'static str> {
+    let mut choices = Vec::new();
+    match settings["kind"].as_str() {
+        Some("light_effect" | "select_option") => {
+            let id = settings["entity"].as_str().ok_or("Source invalide")?;
+            let (domain_ok, attr) = if settings["kind"] == "light_effect" {
+                (id.starts_with("light."), "effect_list")
+            } else {
+                (
+                    id.starts_with("select.") || id.starts_with("input_select."),
+                    "options",
+                )
+            };
+            if !domain_ok || !entity(id) {
+                return Err("Source invalide");
+            }
+            let live = lookup(id).flatten().ok_or("Source indisponible")?;
+            if matches!(
+                live.state.to_ascii_lowercase().as_str(),
+                "unknown" | "unavailable"
+            ) {
+                return Err("Source indisponible");
+            }
+            let mut seen = HashSet::new();
+            if let Some(values) = live.attributes[attr].as_array() {
+                for value in values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|s| !s.is_empty() && s.chars().count() <= 128)
+                {
+                    if seen.insert(value.to_owned()) {
+                        let mut choice = json!({"kind":settings["kind"], "entity":id});
+                        choice[if attr == "effect_list" {
+                            "effect"
+                        } else {
+                            "option"
+                        }] = json!(value);
+                        choices.push(choice);
+                        if choices.len() == MAX_FOLDER {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        Some("scene") => {
+            let ids: Vec<String> = if let Some(explicit) =
+                settings["entities"].as_array().filter(|v| !v.is_empty())
+            {
+                explicit
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|id| id.starts_with("scene.") && entity(id))
+                    .map(str::to_owned)
+                    .collect()
+            } else {
+                let prefix = settings["prefix"]
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control))
+                    .ok_or("Préfixe invalide")?;
+                let prefix = prefix.strip_prefix("scene.").unwrap_or(prefix);
+                if prefix.is_empty() {
+                    return Err("Préfixe invalide");
+                }
+                scenes
+                    .iter()
+                    .filter(|(id, _)| {
+                        id.strip_prefix("scene.")
+                            .is_some_and(|s| s.starts_with(prefix))
+                    })
+                    .map(|(id, _)| id.clone())
+                    .collect()
+            };
+            let mut ids = ids;
+            ids.sort();
+            ids.dedup();
+            for id in ids {
+                if choices.len() == MAX_FOLDER {
+                    break;
+                }
+                if !id.starts_with("scene.") || !entity(&id) {
+                    continue;
+                }
+                if let Some(Some(e)) = lookup(&id) {
+                    if matches!(
+                        e.state.to_ascii_lowercase().as_str(),
+                        "unknown" | "unavailable"
+                    ) {
+                        continue;
+                    }
+                    let label = e
+                        .friendly_name()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&id)
+                        .chars()
+                        .take(128)
+                        .collect::<String>();
+                    choices.push(json!({"kind":"scene", "entity":id, "label":label}));
+                }
+            }
+        }
+        _ => return Err("Type de dossier invalide"),
+    }
+    if choices.is_empty() {
+        return Err("Aucun choix disponible");
+    }
+    Ok(choices)
+}
+fn folder_payload(ctx: &str, id: &str, choices: &[Value]) -> Value {
+    let items: Vec<Value> = choices
+        .iter()
+        .enumerate()
+        .map(|(i, choice)| {
+            let label = choice["label"]
+                .as_str()
+                .or_else(|| choice["effect"].as_str())
+                .or_else(|| choice["option"].as_str())
+                .unwrap_or("");
+            json!({"id":i.to_string(), "label":label, "active":false})
+        })
+        .collect();
+    let title = match choices.first().and_then(|c| c["kind"].as_str()) {
+        Some("light_effect") => "Effets lumineux",
+        Some("select_option") => "Options",
+        _ => "Scènes",
+    };
+    json!({"event":"novydeckOpenFolder", "context":ctx, "payload":{
+        "folderId":id, "title":title, "closeOnSelect":true, "maxItems":MAX_FOLDER, "items":items
+    }})
+}
+
 /// Indices pour les actions prédéfinies de l'inspecteur (1.2.0) : options d'une liste, modes
 /// de climatisation, bornes d'un nombre. Valeurs bornées et filtrées ; rien d'autre n'est relayé.
 fn preset_hints(domain: &str, e: &Entity) -> Vec<(&'static str, Value)> {
@@ -368,7 +523,7 @@ fn preset_hints(domain: &str, e: &Entity) -> Vec<(&'static str, Value)> {
             .iter()
             .filter_map(Value::as_str)
             .filter(|s| !s.is_empty() && s.chars().count() <= 128)
-            .take(100)
+            .take(200)
             .map(|s| json!(s))
             .collect();
         (!list.is_empty()).then_some(Value::Array(list))
@@ -381,6 +536,7 @@ fn preset_hints(domain: &str, e: &Entity) -> Vec<(&'static str, Value)> {
     };
     let mut out = Vec::new();
     match domain {
+        "light" => out.extend(texts("effect_list").map(|v| ("effect_list", v))),
         "select" | "input_select" => out.extend(texts("options").map(|v| ("options", v))),
         "climate" => out.extend(texts("hvac_modes").map(|v| ("hvac_modes", v))),
         "number" | "input_number" => {
@@ -542,6 +698,7 @@ struct Key {
     action: String,
     settings: Value,
     brightness: Option<Brightness>,
+    folder: Option<FolderSession>,
     pending: bool,
     /// Dernier libellé reçu/affiché (erreur d'action ou état en direct).
     label: String,
@@ -556,6 +713,7 @@ struct Home {
     bright_rx: Receiver<BrightReply>,
     bright_active: Option<u64>,
     bright_sequence: u64,
+    folder_sequence: u64,
     config: Config,
     vault: Arc<dyn Vault>,
     /// Écriture de `config.json` (injectable : hors Windows les tests n'ont pas de dossier de données).
@@ -587,6 +745,7 @@ impl Home {
             bright_rx,
             bright_active: None,
             bright_sequence: 0,
+            folder_sequence: 0,
             config,
             vault,
             persist: store_config,
@@ -671,6 +830,7 @@ impl Home {
     fn reconfigure(&mut self) {
         self.bright_active = None;
         for key in self.keys.values_mut() {
+            key.folder = None;
             key.brightness = None;
         }
         let secret = self.load_secret();
@@ -1112,8 +1272,112 @@ impl Home {
         // Flush de la dernière cible, sans reprise de rampe.
         self.brightness_dispatch();
     }
+    fn open_folder(&mut self, ctx: &str, sdk: &mut Client) -> Result<(), &'static str> {
+        let key = self
+            .keys
+            .get(ctx)
+            .filter(|k| k.action == FOLDER)
+            .ok_or("Action invalide")?;
+        if !matches!(self.monitor.status(), Status::Connected) || !self.has_token || self.mismatch {
+            return Err("Home Assistant hors ligne");
+        }
+        let choices = folder_choices(
+            &key.settings,
+            &|id| self.monitor.lookup(id),
+            &self.monitor.entity_list(),
+        )?;
+        self.folder_sequence = self
+            .folder_sequence
+            .checked_add(1)
+            .ok_or("Dossier indisponible")?;
+        let id = format!("ha-folder:{}", self.folder_sequence);
+        let message = folder_payload(ctx, &id, &choices);
+        // WebSocket transmet sans accusé de réception : l'hôte doit implémenter ce protocole.
+        sdk.send(message)
+            .map_err(|_| "Hôte incompatible avec les dossiers dynamiques")?;
+        self.keys.get_mut(ctx).ok_or("Touche absente")?.folder =
+            Some(FolderSession { id, choices });
+        Ok(())
+    }
+    fn prepare_folder_select(
+        &self,
+        ctx: &str,
+        action: &str,
+        payload: &Value,
+        connected: bool,
+        lookup: &dyn Fn(&str) -> Lookup,
+    ) -> Result<(String, Value), &'static str> {
+        let key = self
+            .keys
+            .get(ctx)
+            .filter(|k| k.action == FOLDER && action == FOLDER)
+            .ok_or("Action invalide")?;
+        let session = key.folder.as_ref().ok_or("Dossier fermé")?;
+        let choice = session.choice(payload)?;
+        if !connected || !self.has_token || self.mismatch {
+            return Err("Home Assistant hors ligne");
+        }
+        let (path, body) = scene_call(choice, lookup)?;
+        if key.pending {
+            return Err("Action déjà en cours");
+        }
+        Ok((path, body))
+    }
+    fn dispatch_folder_select(
+        &mut self,
+        ctx: &str,
+        path: String,
+        body: Value,
+    ) -> Result<(), &'static str> {
+        // Retire la session immédiatement : pas de double clic ni de sélection après fermeture.
+        let key = self.keys.get_mut(ctx).ok_or("Touche absente")?;
+        key.folder = None;
+        key.pending = true;
+        let sender = self.tx.clone();
+        let config = self.config.clone();
+        let vault = self.vault.clone();
+        let context = ctx.to_owned();
+        thread::spawn(move || {
+            let result = (|| -> Result<usize, String> {
+                let secret = vault.load().map_err(str::to_owned)?.ok_or("Non connecté")?;
+                request(&config, &secret, &path, body)
+                    .map(|_| 0)
+                    .map_err(str::to_owned)
+            })();
+            let _ = sender.send(Reply {
+                context,
+                job: Job::Scene,
+                result,
+            });
+        });
+        Ok(())
+    }
+    fn select_folder(
+        &mut self,
+        ctx: &str,
+        action: &str,
+        payload: &Value,
+    ) -> Result<(), &'static str> {
+        let connected = matches!(self.monitor.status(), Status::Connected);
+        let (path, body) = self.prepare_folder_select(ctx, action, payload, connected, &|id| {
+            self.monitor.lookup(id)
+        })?;
+        self.dispatch_folder_select(ctx, path, body)
+    }
+    #[cfg(test)]
+    fn select_folder_with(
+        &mut self,
+        ctx: &str,
+        action: &str,
+        payload: &Value,
+        connected: bool,
+        lookup: &dyn Fn(&str) -> Lookup,
+    ) -> Result<(), &'static str> {
+        let (path, body) = self.prepare_folder_select(ctx, action, payload, connected, lookup)?;
+        self.dispatch_folder_select(ctx, path, body)
+    }
     fn insert_key(&mut self, ctx: &str, action: &str, raw: &Value) {
-        let settings = if action == BRIGHTNESS || action == SCENE {
+        let settings = if action == BRIGHTNESS || action == SCENE || action == FOLDER {
             raw.clone()
         } else {
             safe_settings(raw)
@@ -1125,6 +1389,7 @@ impl Home {
                 action: action.to_owned(),
                 settings,
                 brightness: None,
+                folder: None,
                 pending: false,
                 label: String::new(),
                 auto,
@@ -1151,11 +1416,17 @@ impl Plugin for Home {
                     if !event.action.is_empty() && event.action != key.action {
                         return Ok(());
                     }
-                    let settings = if key.action == BRIGHTNESS || key.action == SCENE {
+                    let settings = if key.action == BRIGHTNESS
+                        || key.action == SCENE
+                        || key.action == FOLDER
+                    {
                         event.settings().clone()
                     } else {
                         safe_settings(event.settings())
                     };
+                    if key.action == FOLDER && key.settings != settings {
+                        key.folder = None;
+                    }
                     if key.action == BRIGHTNESS && key.settings != settings {
                         key.brightness = None;
                     }
@@ -1234,6 +1505,27 @@ impl Plugin for Home {
                     _ => {}
                 }
             }
+            "novydeckFolderClosed" => {
+                if let Some(key) = self.keys.get_mut(&ctx) {
+                    if key.action == FOLDER
+                        && key
+                            .folder
+                            .as_ref()
+                            .is_some_and(|s| event.payload["folderId"].as_str() == Some(&s.id))
+                    {
+                        key.folder = None;
+                    }
+                }
+            }
+            "novydeckFolderSelect" => {
+                if let Err(message) = self.select_folder(&ctx, &event.action, &event.payload) {
+                    if let Some(key) = self.keys.get_mut(&ctx).filter(|k| k.action == FOLDER) {
+                        key.label = message.to_owned();
+                        self.draw(&ctx, sdk)?;
+                        sdk.alert(&ctx)?;
+                    }
+                }
+            }
             "keyDown"
                 if self.keys.get(&ctx).is_some_and(|k| {
                     k.action == BRIGHTNESS && (event.action.is_empty() || event.action == k.action)
@@ -1257,6 +1549,15 @@ impl Plugin for Home {
                         TOGGLE => self.schedule(&ctx, Job::Toggle, None),
                         SERVICE => self.schedule(&ctx, Job::Service, None),
                         SCENE => self.schedule(&ctx, Job::Scene, None),
+                        FOLDER => {
+                            if let Err(message) = self.open_folder(&ctx, sdk) {
+                                if let Some(key) = self.keys.get_mut(&ctx) {
+                                    key.label = message.to_owned();
+                                }
+                                self.draw(&ctx, sdk)?;
+                                sdk.alert(&ctx)?;
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -1361,6 +1662,341 @@ mod tests {
             state: state.into(),
             attributes: json!({"unit_of_measurement":"°C", "friendly_name":"Salon"}),
         }
+    }
+    #[test]
+    fn folder_payload_preserves_labels_ids_and_caps_items() {
+        let values: Vec<String> = (0..220).map(|i| format!("Été <&> {i}")).collect();
+        let e = Entity {
+            state: "on".into(),
+            attributes: json!({"effect_list": values}),
+        };
+        let choices = folder_choices(
+            &json!({"kind":"light_effect", "entity":"light.salon"}),
+            &|_| Some(Some(e.clone())),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(choices.len(), 200);
+        let message = folder_payload("key", "ha-folder:1", &choices);
+        assert_eq!(message["event"], "novydeckOpenFolder");
+        assert_eq!(message["context"], "key");
+        assert_eq!(message["payload"]["folderId"], "ha-folder:1");
+        assert_eq!(message["payload"]["title"], "Effets lumineux");
+        assert_eq!(message["payload"]["closeOnSelect"], true);
+        assert_eq!(message["payload"]["maxItems"], 200);
+        assert_eq!(
+            message["payload"]["items"][0],
+            json!({"id":"0", "label":"Été <&> 0", "active":false})
+        );
+        assert_eq!(message["payload"]["items"][19]["id"], "19");
+        assert_eq!(message["payload"]["items"][199]["id"], "199");
+        assert_eq!(
+            scene_call(&choices[19], &|_| Some(Some(e.clone()))).unwrap(),
+            (
+                "/api/services/light/turn_on".into(),
+                json!({"entity_id":"light.salon", "effect":"Été <&> 19"})
+            )
+        );
+    }
+    #[test]
+    fn folder_source_is_literal_and_selection_is_live() {
+        let scenes = [
+            "scene.salon_a",
+            "scene.salon_b",
+            "scene.salonx",
+            "scene.salon_literal",
+            "scene.other",
+        ];
+        let list: Vec<(String, Entity)> = scenes
+            .iter()
+            .map(|id| {
+                (
+                    id.to_string(),
+                    Entity {
+                        state: "on".into(),
+                        attributes: json!({"friendly_name":"Soirée d'été <&>"}),
+                    },
+                )
+            })
+            .collect();
+        let lookup = |id: &str| {
+            Some(
+                list.iter()
+                    .find(|(key, _)| key == id)
+                    .map(|(_, e)| e.clone()),
+            )
+        };
+        let matches = folder_choices(
+            &json!({"kind":"scene", "prefix":"scene.salon_"}),
+            &lookup,
+            &list,
+        )
+        .unwrap();
+        assert_eq!(matches.len(), 3);
+        assert_eq!(matches[0]["entity"], "scene.salon_a");
+        assert_eq!(
+            folder_payload("ctx", "ha-folder:2", &matches)["payload"]["items"][0]["label"],
+            "Soirée d'été <&>"
+        );
+        assert_eq!(
+            folder_choices(
+                &json!({"kind":"scene", "prefix":"scene.salon_", "entities":["scene.other"]}),
+                &lookup,
+                &list
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        assert!(folder_choices(&json!({"kind":"scene", "prefix":".*"}), &lookup, &list).is_err());
+        assert_eq!(
+            folder_choices(&json!({"kind":"scene", "prefix":"scene."}), &lookup, &list),
+            Err("Préfixe invalide")
+        );
+        assert!(scene_call(&matches[0], &|_| Some(Some(ent("unavailable")))).is_err());
+        let opt = Entity {
+            state: "on".into(),
+            attributes: json!({"options":["Cinéma", "Été"]}),
+        };
+        let choices = folder_choices(
+            &json!({"kind":"select_option", "entity":"input_select.mode"}),
+            &|_| Some(Some(opt.clone())),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            scene_call(&choices[0], &|_| Some(Some(opt.clone()))).unwrap(),
+            (
+                "/api/services/input_select/select_option".into(),
+                json!({"entity_id":"input_select.mode", "option":"Cinéma"})
+            )
+        );
+    }
+    #[test]
+    fn folder_selection_rejects_forged_context_stale_id_and_oob_without_post() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (mut home, _) = home_with(cfg(&origin), Some(secret(Some(&origin))));
+        home.reconfigure();
+        let light = Entity {
+            state: "on".into(),
+            attributes: json!({"effect_list":["Soirée d'été", "Lecture"]}),
+        };
+        let lookup = |id: &str| match id {
+            "light.salon" => Some(Some(light.clone())),
+            _ => Some(None),
+        };
+        let settings = json!({"kind":"light_effect", "entity":"light.salon"});
+        let choices = folder_choices(&settings, &lookup, &[]).unwrap();
+        home.insert_key("ctx_a", FOLDER, &settings);
+        home.insert_key("ctx_b", FOLDER, &settings);
+        home.insert_key("ctx_toggle", TOGGLE, &json!({"entity":"light.salon"}));
+        home.keys.get_mut("ctx_a").unwrap().folder = Some(FolderSession {
+            id: "ha-folder:2".into(),
+            choices: choices.clone(),
+        });
+        // Forged contexts & wrong actions must never trigger any POST.
+        let valid_for_a = json!({"folderId":"ha-folder:2", "itemId":"0", "index":0});
+        assert_eq!(
+            home.select_folder_with("ctx_forged", FOLDER, &valid_for_a, true, &lookup),
+            Err("Action invalide")
+        );
+        assert_eq!(
+            home.select_folder_with("ctx_toggle", FOLDER, &valid_for_a, true, &lookup),
+            Err("Action invalide")
+        );
+        assert_eq!(
+            home.select_folder_with("ctx_b", FOLDER, &valid_for_a, true, &lookup),
+            Err("Dossier fermé")
+        );
+        home.keys.get_mut("ctx_b").unwrap().folder = Some(FolderSession {
+            id: "ha-folder:3".into(),
+            choices: choices.clone(),
+        });
+        assert_eq!(
+            home.select_folder_with("ctx_b", FOLDER, &valid_for_a, true, &lookup),
+            Err("Dossier périmé")
+        );
+        assert_eq!(
+            home.select_folder_with("ctx_a", SCENE, &valid_for_a, true, &lookup),
+            Err("Action invalide")
+        );
+        assert_eq!(
+            home.select_folder_with("ctx_a", "", &valid_for_a, true, &lookup),
+            Err("Action invalide")
+        );
+        // Stale folderId (replaced by ha-folder:2) -> rejected.
+        assert_eq!(
+            home.select_folder_with(
+                "ctx_a",
+                FOLDER,
+                &json!({"folderId":"ha-folder:1", "itemId":"0", "index":0}),
+                true,
+                &lookup,
+            ),
+            Err("Dossier périmé")
+        );
+        // Out-of-bounds, mismatched, non-canonical, negative or injected payloads -> rejected.
+        for bad in [
+            json!({"folderId":"ha-folder:2", "itemId":"2", "index":2}),
+            json!({"folderId":"ha-folder:2", "itemId":"200", "index":200}),
+            json!({"folderId":"ha-folder:2", "itemId":"0", "index":1}),
+            json!({"folderId":"ha-folder:2", "itemId":"00", "index":0}),
+            json!({"folderId":"ha-folder:2", "itemId":"+0", "index":0}),
+            json!({"folderId":"ha-folder:2", "itemId":"-1", "index":-1}),
+            json!({"folderId":"ha-folder:2", "itemId":"0", "index":"0"}),
+            json!({"folderId":"ha-folder:2", "itemId":"99", "index":99, "entity":"lock.evil", "url":"http://evil.test"}),
+        ] {
+            assert_eq!(
+                home.select_folder_with("ctx_a", FOLDER, &bad, true, &lookup),
+                Err("Choix invalide"),
+                "{bad}"
+            );
+        }
+        // Offline -> rejected, session still intact until disappear/reconfigure.
+        assert_eq!(
+            home.select_folder_with("ctx_a", FOLDER, &valid_for_a, false, &lookup),
+            Err("Home Assistant hors ligne")
+        );
+        assert!(home.keys["ctx_a"].folder.is_some());
+        // willDisappear & reconfigure invalidate active sessions.
+        home.brightness_disappear("ctx_b");
+        assert_eq!(
+            home.select_folder_with(
+                "ctx_b",
+                FOLDER,
+                &json!({"folderId":"ha-folder:3", "itemId":"0", "index":0}),
+                true,
+                &lookup,
+            ),
+            Err("Action invalide")
+        );
+        home.reconfigure();
+        assert_eq!(
+            home.select_folder_with("ctx_a", FOLDER, &valid_for_a, true, &lookup),
+            Err("Dossier fermé")
+        );
+        std::thread::sleep(Duration::from_millis(80));
+        assert!(
+            matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+            "aucun POST ne doit être émis pour des sélections forgées/périmées/hors borne"
+        );
+    }
+    #[test]
+    fn folder_valid_selection_posts_light_effect_and_select_option_to_local_rest() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let expected = [
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.salon", "effect":"Soirée d'été"}),
+            ),
+            (
+                "/api/services/select/select_option",
+                json!({"entity_id":"select.ambiance", "option":"Cinéma"}),
+            ),
+        ];
+        let server = std::thread::spawn(move || {
+            for (path, expected_body) in expected {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut bytes = Vec::new();
+                let mut chunk = [0; 2048];
+                loop {
+                    let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0);
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if let Some(split) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&bytes[..split]);
+                        let length: usize = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().ok())
+                                    .flatten()
+                            })
+                            .unwrap();
+                        if bytes.len() < split + 4 + length {
+                            continue;
+                        }
+                        assert_eq!(
+                            headers.lines().next().unwrap(),
+                            format!("POST {path} HTTP/1.1")
+                        );
+                        let body: Value =
+                            serde_json::from_slice(&bytes[split + 4..split + 4 + length]).unwrap();
+                        assert_eq!(body, expected_body);
+                        stream
+                            .write_all(
+                                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]",
+                            )
+                            .unwrap();
+                        break;
+                    }
+                }
+            }
+        });
+        let (mut home, _) = home_with(cfg(&origin), Some(secret(Some(&origin))));
+        home.reconfigure();
+        let light = Entity {
+            state: "on".into(),
+            attributes: json!({"effect_list":["Lecture", "Soirée d'été"]}),
+        };
+        let select = Entity {
+            state: "Lecture".into(),
+            attributes: json!({"options":["Cinéma", "Lecture"]}),
+        };
+        let lookup = |id: &str| match id {
+            "light.salon" => Some(Some(light.clone())),
+            "select.ambiance" => Some(Some(select.clone())),
+            _ => Some(None),
+        };
+        let light_settings = json!({"kind":"light_effect", "entity":"light.salon"});
+        let select_settings = json!({"kind":"select_option", "entity":"select.ambiance"});
+        let light_choices = folder_choices(&light_settings, &lookup, &[]).unwrap();
+        let select_choices = folder_choices(&select_settings, &lookup, &[]).unwrap();
+        home.insert_key("ctx_light", FOLDER, &light_settings);
+        home.insert_key("ctx_select", FOLDER, &select_settings);
+        home.keys.get_mut("ctx_light").unwrap().folder = Some(FolderSession {
+            id: "ha-folder:10".into(),
+            choices: light_choices,
+        });
+        home.keys.get_mut("ctx_select").unwrap().folder = Some(FolderSession {
+            id: "ha-folder:11".into(),
+            choices: select_choices,
+        });
+        // Extra injected fields in payload must be ignored; only the snapshotted choice is posted.
+        let light_payload = json!({
+            "folderId":"ha-folder:10", "itemId":"1", "index":1,
+            "entity":"lock.evil", "effect":"Hacked", "url":"http://evil.test"
+        });
+        home.select_folder_with("ctx_light", FOLDER, &light_payload, true, &lookup)
+            .unwrap();
+        assert!(home.keys["ctx_light"].folder.is_none());
+        // Replay of the same valid selection is rejected immediately.
+        assert_eq!(
+            home.select_folder_with("ctx_light", FOLDER, &light_payload, true, &lookup),
+            Err("Dossier fermé")
+        );
+        let reply = home.rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(reply.context, "ctx_light");
+        assert_eq!(reply.result, Ok(0));
+        let select_payload = json!({
+            "folderId":"ha-folder:11", "itemId":"0", "index":0,
+            "entity":"lock.evil", "option":"Hacked", "url":"http://evil.test"
+        });
+        home.select_folder_with("ctx_select", FOLDER, &select_payload, true, &lookup)
+            .unwrap();
+        assert!(home.keys["ctx_select"].folder.is_none());
+        let reply = home.rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(reply.context, "ctx_select");
+        assert_eq!(reply.result, Ok(0));
+        server.join().unwrap();
     }
     #[test]
     fn brightness_plan_rejects_unknown_and_handles_ramp_release_disappear() {
@@ -1802,8 +2438,15 @@ mod tests {
         };
         assert_eq!(
             preset_hints("select", &many)[0].1.as_array().unwrap().len(),
-            100
+            200
         );
+        let effects = Entity {
+            state: "on".into(),
+            attributes: json!({"effect_list": (0..250).map(|i| format!("Effet {i}")).collect::<Vec<_>>()}),
+        };
+        let light_hints = preset_hints("light", &effects);
+        assert_eq!(light_hints[0].0, "effect_list");
+        assert_eq!(light_hints[0].1.as_array().unwrap().len(), 200);
     }
     fn st(state: &str) -> Lookup {
         Some(Some(ent(state)))
