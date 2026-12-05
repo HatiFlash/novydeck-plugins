@@ -13,7 +13,7 @@ LABELS = {
     "oledsaver": {"plugin": "", "saver": "OLED"},
     "signalrgb": {"plugin": "", "lighting": "RGB"},
     "rtssosd": {"plugin": "", "osd": "OSD"},
-    "homeassistant": {"plugin": "", "toggle": "HA", "service": "API", "state": "°C"},
+    "homeassistant": {"plugin": "", "toggle": "HA", "service": "API", "state": "°C", "brightness": "±%", "scene": "★", "scenes_folder": "≡"},
     "googleassistant": {"plugin": "", "command": "G"},
     "googlehome": {"plugin": "", "control": "⌂"},
     "wallpaperengine": {"plugin": "", "wallpaper": "▣", "playlist": "≡", "next": "→", "profile": "P", "pause": "Ⅱ", "play": "▶", "stop": "■", "mute": "×", "unmute": "♪"},

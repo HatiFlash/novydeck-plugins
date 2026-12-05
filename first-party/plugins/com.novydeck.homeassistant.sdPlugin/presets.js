@@ -169,6 +169,7 @@
     toggle: 'com.novydeck.homeassistant.toggle',
     state: 'com.novydeck.homeassistant.state',
     service: 'com.novydeck.homeassistant.service',
+    brightness: 'com.novydeck.homeassistant.brightness',
     scene: 'com.novydeck.homeassistant.scene',
     scenes_folder: 'com.novydeck.homeassistant.scenes_folder',
   };
@@ -176,27 +177,66 @@
     const kind = action === ACTIONS.auto ? 'auto'
       : action === ACTIONS.toggle ? 'toggle'
       : action === ACTIONS.state ? 'state'
+      : action === ACTIONS.brightness ? 'brightness'
       : action === ACTIONS.scene ? 'scene'
       : action === ACTIONS.scenes_folder ? 'scenes_folder'
       : 'service';
     const isScene = kind === 'scene' || kind === 'scenes_folder';
+    const isBrightness = kind === 'brightness';
+    const isDedicated = isScene || isBrightness;
     return {
       kind,
       autoCard: kind === 'auto',
-      serviceCard: kind !== 'auto' && !isScene,
+      serviceCard: kind !== 'auto' && !isDedicated,
+      brightnessCard: isBrightness,
       sceneCard: isScene,
-      entitiesCard: !isScene,
-      target: kind !== 'auto' && !isScene,
+      entitiesCard: !isDedicated,
+      target: kind !== 'auto' && !isDedicated,
       title: kind === 'toggle' ? 'toggleTitle'
         : kind === 'state' ? 'stateTitle'
+        : kind === 'brightness' ? 'brightnessTitle'
         : kind === 'scene' ? 'sceneTitle'
         : kind === 'scenes_folder' ? 'scenesFolderTitle'
         : 'serviceTitle',
       presets: kind === 'toggle' || kind === 'service',
       custom: kind === 'service',
       help: kind === 'service',
-      refresh: kind !== 'auto' && !isScene,
+      refresh: kind !== 'auto' && !isDedicated,
     };
+  }
+
+  const BRIGHTNESS_DIRECTIONS = Object.freeze(['up', 'down']);
+  function brightnessPercent(ent, connected = true) {
+    if (connected === false) return { available: false, percent: null, reason: 'offline' };
+    if (!ent || typeof ent !== 'object' || typeof ent.id !== 'string' || !ent.id.startsWith('light.')) {
+      return { available: false, percent: null, reason: 'unknown_entity' };
+    }
+    const st = typeof ent.state === 'string' ? ent.state.trim().toLowerCase() : '';
+    if (!st || st === 'unavailable' || st === 'unknown') {
+      return { available: false, percent: null, reason: 'unavailable' };
+    }
+    if (st === 'off') return { available: true, percent: 0, reason: 'off' };
+    const attrs = ent.attributes && typeof ent.attributes === 'object' ? ent.attributes : null;
+    const raw = typeof ent.brightness === 'number' ? ent.brightness
+      : attrs && typeof attrs.brightness === 'number' ? attrs.brightness : null;
+    if (raw !== null && Number.isFinite(raw) && raw >= 0 && raw <= 255) {
+      return { available: true, percent: Math.round((raw * 100) / 255), reason: 'ok' };
+    }
+    const pct = typeof ent.brightness_pct === 'number' ? ent.brightness_pct
+      : attrs && typeof attrs.brightness_pct === 'number' ? attrs.brightness_pct : null;
+    if (pct !== null && Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+      return { available: true, percent: Math.round(pct), reason: 'ok' };
+    }
+    return { available: false, percent: null, reason: 'no_brightness' };
+  }
+  function buildBrightnessSettings(prev, entity, direction) {
+    const id = typeof entity === 'string' ? entity.trim() : '';
+    if (!/^light\.[a-z0-9_]+$/.test(id)) return null;
+    const dir = direction === 'down' ? 'down' : direction === 'up' ? 'up' : null;
+    if (!dir) return null;
+    const out = { entity: id, direction: dir };
+    if (prev && typeof prev === 'object' && typeof prev.hold === 'boolean') out.hold = prev.hold;
+    return out;
   }
 
   const SCENE_KINDS = Object.freeze(['light_effect', 'select_option', 'scene']);
@@ -360,8 +400,9 @@
   }
 
   const api = {
-    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
+    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
     domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
+    brightnessPercent, buildBrightnessSettings,
     isEntityAvailable, listScenesByPrefix, resolveSceneSource, buildSceneCommand, paginateItems,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
