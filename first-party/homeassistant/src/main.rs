@@ -28,6 +28,7 @@ const SERVICE: &str = "com.novydeck.homeassistant.service";
 const SENSOR: &str = "com.novydeck.homeassistant.state";
 const AUTO: &str = "com.novydeck.homeassistant.auto";
 const BRIGHTNESS: &str = "com.novydeck.homeassistant.brightness";
+const SCENE: &str = "com.novydeck.homeassistant.scene";
 const MAX_LIST: usize = 3000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -297,7 +298,7 @@ fn plan(
             settings["domain"].as_str() == Some("homeassistant")
                 && settings["service"].as_str() == Some("toggle")
         }
-        Job::Test => false,
+        Job::Test | Job::Scene => false,
     };
     let domain_service = if is_group && toggle {
         let states: Vec<Lookup> = ids.iter().map(|id| lookup(id)).collect();
@@ -310,6 +311,54 @@ fn plan(
         domain_service,
     })
 }
+fn scene_call(
+    settings: &Value,
+    lookup: &dyn Fn(&str) -> Lookup,
+) -> Result<(String, Value), &'static str> {
+    let id = settings["entity"].as_str().ok_or("Entité invalide")?;
+    if !entity(id) {
+        return Err("Entité invalide");
+    }
+    let (path, attribute) = match settings["kind"].as_str() {
+        Some("light_effect") if id.starts_with("light.") => (
+            "/api/services/light/turn_on",
+            Some(("effect", "effect_list")),
+        ),
+        Some("select_option") if id.starts_with("select.") => (
+            "/api/services/select/select_option",
+            Some(("option", "options")),
+        ),
+        Some("select_option") if id.starts_with("input_select.") => (
+            "/api/services/input_select/select_option",
+            Some(("option", "options")),
+        ),
+        Some("scene") if id.starts_with("scene.") => ("/api/services/scene/turn_on", None),
+        _ => return Err("Source invalide"),
+    };
+    let live = lookup(id).flatten().ok_or("État indisponible")?;
+    if matches!(
+        live.state.to_ascii_lowercase().as_str(),
+        "unavailable" | "unknown"
+    ) {
+        return Err("État indisponible");
+    }
+    let mut body = json!({"entity_id": id});
+    if let Some((field, list)) = attribute {
+        let choice = settings[field]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.chars().count() <= 128)
+            .ok_or("Choix invalide")?;
+        let available = live.attributes[list]
+            .as_array()
+            .is_some_and(|values| values.iter().any(|value| value.as_str() == Some(choice)));
+        if !available {
+            return Err("Choix indisponible");
+        }
+        body[field] = json!(choice);
+    }
+    Ok((path.to_owned(), body))
+}
+
 /// Indices pour les actions prédéfinies de l'inspecteur (1.2.0) : options d'une liste, modes
 /// de climatisation, bornes d'un nombre. Valeurs bornées et filtrées ; rien d'autre n'est relayé.
 fn preset_hints(domain: &str, e: &Entity) -> Vec<(&'static str, Value)> {
@@ -477,6 +526,7 @@ enum Job {
     Test,
     Toggle,
     Service,
+    Scene,
 }
 struct Reply {
     context: String,
@@ -889,6 +939,8 @@ impl Home {
         key.pending = true;
         let settings = key.settings.clone();
         let prepared = plan(job, &settings, &self.groups, &|id| self.monitor.lookup(id));
+        let scene_prepared =
+            (job == Job::Scene).then(|| scene_call(&settings, &|id| self.monitor.lookup(id)));
         let (config, provided) = test.unwrap_or_else(|| (self.config.clone(), None));
         let vault = self.vault.clone();
         let sender = self.tx.clone();
@@ -917,6 +969,13 @@ impl Home {
                     Job::Toggle | Job::Service => {
                         let secret = stored.ok_or("Non connecté")?;
                         let (path, body) = service_call(job, &settings, &prepared?)?;
+                        request(&config, &secret, &path, body)
+                            .map(|_| 0)
+                            .map_err(str::to_owned)
+                    }
+                    Job::Scene => {
+                        let (path, body) = scene_prepared.expect("plan scène")?;
+                        let secret = stored.ok_or("Non connecté")?;
                         request(&config, &secret, &path, body)
                             .map(|_| 0)
                             .map_err(str::to_owned)
@@ -1054,7 +1113,7 @@ impl Home {
         self.brightness_dispatch();
     }
     fn insert_key(&mut self, ctx: &str, action: &str, raw: &Value) {
-        let settings = if action == BRIGHTNESS {
+        let settings = if action == BRIGHTNESS || action == SCENE {
             raw.clone()
         } else {
             safe_settings(raw)
@@ -1092,7 +1151,7 @@ impl Plugin for Home {
                     if !event.action.is_empty() && event.action != key.action {
                         return Ok(());
                     }
-                    let settings = if key.action == BRIGHTNESS {
+                    let settings = if key.action == BRIGHTNESS || key.action == SCENE {
                         event.settings().clone()
                     } else {
                         safe_settings(event.settings())
@@ -1197,6 +1256,7 @@ impl Plugin for Home {
                         BRIGHTNESS => self.brightness_up(&ctx),
                         TOGGLE => self.schedule(&ctx, Job::Toggle, None),
                         SERVICE => self.schedule(&ctx, Job::Service, None),
+                        SCENE => self.schedule(&ctx, Job::Scene, None),
                         _ => {}
                     }
                 }
@@ -1428,6 +1488,208 @@ mod tests {
         home.reconfigure();
         assert!(home.keys["ctx"].brightness.is_none());
         assert_eq!(home.bright_active, None);
+    }
+    #[test]
+    fn scene_key_settings_survive_appearance_and_legacy_settings_stay_unchanged() {
+        let (mut home, _) = home_with(Config::default(), None);
+        let scene = json!({"kind":"light_effect","entity":"light.salon","effect":"Été"});
+        home.insert_key("scene", SCENE, &scene);
+        home.insert_key(
+            "old",
+            TOGGLE,
+            &json!({"entity":"light.salon","url":"http://legacy.local"}),
+        );
+        assert_eq!(home.keys["scene"].settings, scene);
+        assert_eq!(home.keys["old"].settings["entity"], "light.salon");
+        assert_eq!(home.keys["old"].settings["url"], "http://legacy.local");
+    }
+    #[test]
+    fn scene_plan_rejects_invalid_sources_without_request() {
+        let light = Entity {
+            state: "on".into(),
+            attributes: json!({"effect_list":["Été", "Ete"]}),
+        };
+        let select = Entity {
+            state: "off".into(),
+            attributes: json!({"options":["Cinéma"]}),
+        };
+        let scene = Entity {
+            state: "2026-01-02T03:04:05+00:00".into(),
+            attributes: json!({}),
+        };
+        let lookup = |id: &str| match id {
+            "light.salon" => Some(Some(light.clone())),
+            "select.mode" | "input_select.mode" => Some(Some(select.clone())),
+            "scene.salon" => Some(Some(scene.clone())),
+            "scene.indisponible" => Some(Some(Entity {
+                state: "UnAvAiLaBlE".into(),
+                attributes: json!({}),
+            })),
+            _ => Some(None),
+        };
+        assert_eq!(
+            scene_call(
+                &json!({"kind":"light_effect", "entity":"light.salon", "effect":"Été"}),
+                &lookup
+            )
+            .unwrap(),
+            (
+                "/api/services/light/turn_on".to_owned(),
+                json!({"entity_id":"light.salon", "effect":"Été"})
+            )
+        );
+        assert_eq!(
+            scene_call(
+                &json!({"kind":"select_option", "entity":"input_select.mode", "option":"Cinéma"}),
+                &lookup
+            )
+            .unwrap()
+            .0,
+            "/api/services/input_select/select_option"
+        );
+        assert_eq!(
+            scene_call(&json!({"kind":"scene", "entity":"scene.salon"}), &lookup).unwrap(),
+            (
+                "/api/services/scene/turn_on".to_owned(),
+                json!({"entity_id":"scene.salon"})
+            )
+        );
+        for settings in [
+            json!({"kind":"light_effect","entity":"select.mode","effect":"Été"}),
+            json!({"kind":"light_effect","entity":"light.salon","effect":""}),
+            json!({"kind":"light_effect","entity":"light.salon","effect":"été"}),
+            json!({"kind":"light_effect","entity":"light.salon","effect":"A".repeat(129)}),
+            json!({"kind":"select_option","entity":"select.mode","option":"Absent"}),
+            json!({"kind":"select_option","entity":"select.mode","option":""}),
+            json!({"kind":"select_option","entity":"scene.salon","option":"Cinéma"}),
+            json!({"kind":"scene","entity":"scene.indisponible"}),
+            json!({"kind":"scene","entity":"scene.absente"}),
+            json!({"kind":"scene","entity":"scene.salon/evil"}),
+            json!({"kind":"unknown","entity":"scene.salon"}),
+        ] {
+            assert!(scene_call(&settings, &lookup).is_err(), "{settings}");
+        }
+        assert!(scene_call(&json!({"kind":"scene","entity":"scene.salon"}), &|_| None).is_err());
+        assert!(scene_call(
+            &json!({"kind":"light_effect","entity":"light.salon","effect":"Été"}),
+            &|_| Some(Some(Entity {
+                state: "unknown".into(),
+                attributes: json!({"effect_list":["Été"]})
+            }))
+        )
+        .is_err());
+        assert!(scene_call(
+            &json!({"kind":"select_option","entity":"select.mode","option":"Cinéma"}),
+            &|_| Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({})
+            }))
+        )
+        .is_err());
+    }
+    #[test]
+    fn invalid_scene_plan_makes_no_http_request() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let config = cfg(&origin);
+        let secret = secret(Some(&origin));
+        let invalid = json!({"kind":"light_effect", "entity":"light.salon", "effect":"Absent"});
+        let planned = scene_call(&invalid, &|_| {
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({"effect_list":["Été"]}),
+            }))
+        });
+        if let Ok((path, body)) = planned {
+            request(&config, &secret, &path, body).unwrap();
+        }
+        assert!(matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
+    }
+    #[test]
+    fn scene_rest_uses_shared_origin_and_exact_utf8_payload() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let config = cfg(&origin);
+        let secret = secret(Some(&origin));
+        let cases = [
+            (
+                json!({"kind":"light_effect","entity":"light.salon","effect":"Été"}),
+                json!({"effect_list":["Été"]}),
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.salon","effect":"Été"}),
+            ),
+            (
+                json!({"kind":"select_option","entity":"select.mode","option":"Cinéma"}),
+                json!({"options":["Cinéma"]}),
+                "/api/services/select/select_option",
+                json!({"entity_id":"select.mode","option":"Cinéma"}),
+            ),
+            (
+                json!({"kind":"select_option","entity":"input_select.mode","option":"Invités"}),
+                json!({"options":["Invités"]}),
+                "/api/services/input_select/select_option",
+                json!({"entity_id":"input_select.mode","option":"Invités"}),
+            ),
+            (
+                json!({"kind":"scene","entity":"scene.salon","url":"http://evil.test","domain":"evil","service":"evil"}),
+                json!({}),
+                "/api/services/scene/turn_on",
+                json!({"entity_id":"scene.salon"}),
+            ),
+        ];
+        let requests = cases.clone();
+        let server = std::thread::spawn(move || {
+            for (_, _, path, expected) in cases {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut bytes = Vec::new();
+                let mut chunk = [0; 2048];
+                loop {
+                    let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0);
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if let Some(split) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&bytes[..split]);
+                        let length: usize = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().ok())
+                                    .flatten()
+                            })
+                            .unwrap();
+                        if bytes.len() < split + 4 + length {
+                            continue;
+                        }
+                        assert_eq!(
+                            headers.lines().next().unwrap(),
+                            format!("POST {path} HTTP/1.1")
+                        );
+                        let body: Value =
+                            serde_json::from_slice(&bytes[split + 4..split + 4 + length]).unwrap();
+                        assert_eq!(body, expected);
+                        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]").unwrap();
+                        break;
+                    }
+                }
+            }
+        });
+        for (settings, attributes, _, _) in requests {
+            let (path, body) = scene_call(&settings, &|_| {
+                Some(Some(Entity {
+                    state: "on".into(),
+                    attributes: attributes.clone(),
+                }))
+            })
+            .unwrap();
+            request(&config, &secret, &path, body).unwrap();
+        }
+        server.join().unwrap();
     }
     #[test]
     fn brightness_rest_payload_reaches_only_local_server() {
