@@ -164,19 +164,38 @@
 
   /** Quelles cartes / champs pour quelle action (fonction pure, testée sans DOM).
       kind : auto | toggle | state | service (toute autre valeur = service, comme avant 1.2.1). */
-  const ACTIONS = { auto: 'com.novydeck.homeassistant.auto', toggle: 'com.novydeck.homeassistant.toggle', state: 'com.novydeck.homeassistant.state', service: 'com.novydeck.homeassistant.service' };
+  const ACTIONS = {
+    auto: 'com.novydeck.homeassistant.auto',
+    toggle: 'com.novydeck.homeassistant.toggle',
+    state: 'com.novydeck.homeassistant.state',
+    service: 'com.novydeck.homeassistant.service',
+    scene: 'com.novydeck.homeassistant.scene',
+    scenes_folder: 'com.novydeck.homeassistant.scenes_folder',
+  };
   function layout(action) {
-    const kind = action === ACTIONS.auto ? 'auto' : action === ACTIONS.toggle ? 'toggle' : action === ACTIONS.state ? 'state' : 'service';
+    const kind = action === ACTIONS.auto ? 'auto'
+      : action === ACTIONS.toggle ? 'toggle'
+      : action === ACTIONS.state ? 'state'
+      : action === ACTIONS.scene ? 'scene'
+      : action === ACTIONS.scenes_folder ? 'scenes_folder'
+      : 'service';
+    const isScene = kind === 'scene' || kind === 'scenes_folder';
     return {
       kind,
       autoCard: kind === 'auto',
-      serviceCard: kind !== 'auto',
-      target: kind !== 'auto',
-      title: kind === 'toggle' ? 'toggleTitle' : kind === 'state' ? 'stateTitle' : 'serviceTitle',
+      serviceCard: kind !== 'auto' && !isScene,
+      sceneCard: isScene,
+      entitiesCard: !isScene,
+      target: kind !== 'auto' && !isScene,
+      title: kind === 'toggle' ? 'toggleTitle'
+        : kind === 'state' ? 'stateTitle'
+        : kind === 'scene' ? 'sceneTitle'
+        : kind === 'scenes_folder' ? 'scenesFolderTitle'
+        : 'serviceTitle',
       presets: kind === 'toggle' || kind === 'service',
       custom: kind === 'service',
       help: kind === 'service',
-      refresh: kind !== 'auto',
+      refresh: kind !== 'auto' && !isScene,
     };
   }
 
