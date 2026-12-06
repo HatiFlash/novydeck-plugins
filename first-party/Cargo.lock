@@ -1139,6 +1139,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "novydeck-sdk",
+ "windows",
  "windows-sys 0.59.0",
 ]
 
