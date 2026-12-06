@@ -87,6 +87,8 @@ struct Brightness {
     held: bool,
     hold: bool,
     next_step: Instant,
+    next_send: Instant,
+    rate_limits: u8,
     steps: usize,
 }
 impl Brightness {
@@ -131,7 +133,9 @@ impl Brightness {
             in_flight: false,
             held: true,
             hold: settings["hold"].as_bool() != Some(false),
-            next_step: now + Duration::from_millis(400),
+            next_step: now + Duration::from_millis(250),
+            next_send: now,
+            rate_limits: 0,
             steps: 0,
         };
         plan.advance(1);
@@ -161,6 +165,35 @@ impl Brightness {
     }
     fn ready(&self) -> bool {
         !self.in_flight && self.sent != Some(self.target)
+    }
+    fn can_send(&self, now: Instant) -> bool {
+        self.ready() && now >= self.next_send
+    }
+    fn release(&mut self, now: Instant) -> bool {
+        self.held = false;
+        // Après un refus, abandonner la reprise ; après un succès, vider la dernière cible.
+        now >= self.next_send && (self.ready() || self.in_flight)
+    }
+    fn complete(
+        &mut self,
+        now: Instant,
+        result: Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        self.in_flight = false;
+        match result {
+            Ok(()) => {
+                self.rate_limits = 0;
+                self.next_send = now;
+                Ok(())
+            }
+            Err("Trop de requêtes" | "Erreur temporaire") if self.rate_limits < 3 => {
+                self.rate_limits += 1;
+                self.sent = None; // le POST refusé n'a pas appliqué le pas initial
+                self.next_send = now + Duration::from_secs(1 << (self.rate_limits - 1).min(1));
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
     }
 }
 fn brightness_call(
@@ -669,6 +702,8 @@ fn request(config: &Config, secret: &Secret, path: &str, body: Value) -> Result<
     match response.status().as_u16() {
         200..=299 => Ok(()),
         401 | 403 => Err("Accès refusé"),
+        429 => Err("Trop de requêtes"),
+        500..=503 => Err("Erreur temporaire"),
         _ => Err("Erreur serveur"),
     }
 }
@@ -1225,7 +1260,7 @@ impl Home {
         }
         let Some((ctx, plan)) = self.keys.iter_mut().find_map(|(ctx, key)| {
             let plan = key.brightness.as_mut()?;
-            if !plan.ready() {
+            if !plan.can_send(Instant::now()) {
                 return None;
             }
             plan.sent = Some(plan.target);
@@ -1271,14 +1306,14 @@ impl Home {
             if !plan.in_flight {
                 continue;
             }
-            plan.in_flight = false;
-            if let Err(message) = reply.result {
-                // Pas de nouvelle tentative automatique après un échec réseau/HTTP.
+            if let Err(message) = plan.complete(Instant::now(), reply.result) {
+                // Échec fatal ou 429 répété : ne pas envoyer de rafale.
                 key.brightness = None;
                 key.label = message.to_owned();
                 self.draw(&reply.context, sdk)?;
                 sdk.alert(&reply.context)?;
-            } else if !plan.held && !plan.ready() {
+            } else if !plan.held && (Instant::now() < plan.next_send || !plan.ready()) {
+                // Un relâchement pendant le backoff abandonne la reprise.
                 key.brightness = None;
             }
         }
@@ -1318,7 +1353,7 @@ impl Home {
             plan.hold = fresh.hold;
             plan.held = true;
             plan.steps = 0;
-            plan.next_step = now + Duration::from_millis(400);
+            plan.next_step = now + Duration::from_millis(250);
             plan.advance(1);
         } else {
             key.brightness = Some(fresh);
@@ -1332,8 +1367,7 @@ impl Home {
     fn brightness_up(&mut self, ctx: &str) {
         if let Some(key) = self.keys.get_mut(ctx).filter(|k| k.action == BRIGHTNESS) {
             if let Some(plan) = key.brightness.as_mut() {
-                plan.held = false;
-                if !plan.ready() && !plan.in_flight {
+                if !plan.release(Instant::now()) {
                     key.brightness = None;
                 }
             }
@@ -2068,6 +2102,93 @@ mod tests {
         server.join().unwrap();
     }
     #[test]
+    fn brightness_first_hold_survives_slow_or_rate_limited_tap() {
+        let now = Instant::now();
+        let e = Entity {
+            state: "on".into(),
+            attributes: json!({"brightness":128,"supported_color_modes":["color_temp"]}),
+        };
+        let mut p = Brightness::start(
+            &json!({"entity":"light.salon","direction":"up","mode":"white","hold":true}),
+            Some(Some(e)),
+            now,
+        )
+        .unwrap();
+        assert_eq!(p.target, 51); // premier appui : +1 %
+        p.sent = Some(p.target);
+        p.in_flight = true; // POST initial lent : la rampe ne doit pas attendre sa réponse
+        p.tick(now + Duration::from_millis(300));
+        assert!(
+            p.target > 51,
+            "premier maintien : la rampe doit démarrer avant la réponse du tap"
+        );
+        assert!(!p.ready()); // jamais deux POST simultanés
+        p.complete(now + Duration::from_secs(1), Err("Trop de requêtes"))
+            .unwrap();
+        assert_eq!(p.sent, None);
+        assert!(p.ready());
+        assert_eq!(p.next_send, now + Duration::from_secs(2));
+        assert!(!p.can_send(now + Duration::from_secs(1)));
+        assert!(p.can_send(now + Duration::from_secs(2)));
+        p.sent = Some(p.target);
+        p.in_flight = true;
+        p.complete(now + Duration::from_secs(2), Err("Erreur temporaire"))
+            .unwrap(); // HA transforme le 429 cloud en 5xx
+        assert_eq!(p.next_send, now + Duration::from_secs(4));
+        assert!(!p.can_send(now + Duration::from_secs(3)));
+        p.sent = Some(p.target);
+        p.in_flight = true;
+        p.tick(now + Duration::from_secs(4)); // rampe coalescée pendant le POST réussi
+        p.complete(now + Duration::from_secs(4), Ok(())).unwrap();
+        assert_eq!(p.next_send, now + Duration::from_secs(4));
+        assert_eq!(p.rate_limits, 0);
+        assert!(p.can_send(now + Duration::from_secs(4)));
+        let (_, body) = brightness_call(&p.entity, p.target, p.color_temp_kelvin);
+        assert_eq!(body["color_temp_kelvin"], 4000);
+        // Succès rapide : le prochain pas coalescé est expédiable immédiatement.
+        let mut fast = Brightness::start(
+            &json!({"entity":"light.salon","direction":"up","hold":true}),
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            })),
+            now,
+        )
+        .unwrap();
+        fast.sent = Some(fast.target);
+        fast.in_flight = true;
+        fast.tick(now + Duration::from_millis(250));
+        fast.complete(now + Duration::from_millis(260), Ok(()))
+            .unwrap();
+        assert!(fast.can_send(now + Duration::from_millis(260)));
+        assert!(!fast.can_send(now + Duration::from_millis(259)));
+        // Relâchement pendant le backoff : aucun flush ni reprise à l'expiration.
+        fast.sent = Some(fast.target);
+        fast.in_flight = true;
+        fast.complete(now + Duration::from_millis(300), Err("Trop de requêtes"))
+            .unwrap();
+        assert!(!fast.release(now + Duration::from_millis(400)));
+        assert!(!fast.held);
+        p.held = false;
+        let stopped = p.target;
+        p.tick(now + Duration::from_secs(5));
+        assert_eq!(p.target, stopped);
+        // Un tap seul reste de 1 % et n'est jamais transformé en rampe.
+        let mut tap = Brightness::start(
+            &json!({"entity":"light.salon","direction":"down","hold":true}),
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            })),
+            now,
+        )
+        .unwrap();
+        assert_eq!(tap.target, 49);
+        tap.held = false;
+        tap.tick(now + Duration::from_secs(2));
+        assert_eq!(tap.target, 49);
+    }
+    #[test]
     fn brightness_plan_rejects_unknown_and_handles_ramp_release_disappear() {
         let now = Instant::now();
         let settings = json!({"entity":"light.salon","direction":"up","hold":true});
@@ -2082,9 +2203,9 @@ mod tests {
         let mut p = Brightness::start(&settings, Some(Some(e)), now).unwrap();
         assert_eq!(p.target, 51);
         assert_eq!(p.entity, "light.salon");
-        p.tick(now + Duration::from_millis(399));
+        p.tick(now + Duration::from_millis(249));
         assert_eq!(p.target, 51);
-        p.tick(now + Duration::from_millis(400));
+        p.tick(now + Duration::from_millis(250));
         assert_eq!(p.target, 52);
         p.in_flight = true;
         p.sent = Some(51);
