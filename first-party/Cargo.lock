@@ -1134,6 +1134,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "novydeck-pcactivity"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "novydeck-sdk",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "novydeck-rtssosd"
 version = "1.0.0"
 dependencies = [
