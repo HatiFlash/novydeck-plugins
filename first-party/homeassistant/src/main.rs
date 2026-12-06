@@ -2,6 +2,7 @@
 //! (état affiché en direct, action « État automatique »), REST uniquement pour agir
 //! (basculer / appeler un service).
 mod live;
+mod plugin_states;
 mod rule;
 mod store;
 
@@ -1472,6 +1473,7 @@ struct Home {
     /// Dernier refus de `saveConnection`, affiché par l'inspecteur.
     save_error: String,
     monitor: Monitor,
+    plugin_states: plugin_states::Publisher,
     last_status: String,
     last_tick: Instant,
 }
@@ -1504,6 +1506,7 @@ impl Home {
             seen: HashMap::new(),
             save_error: String::new(),
             monitor,
+            plugin_states: plugin_states::Publisher::default(),
             last_status: String::new(),
             last_tick: Instant::now(),
         }
@@ -2411,6 +2414,18 @@ impl Plugin for Home {
     fn event(&mut self, event: Event, sdk: &mut Client) -> Result<(), String> {
         let ctx = event.context.clone();
         match event.name.as_str() {
+            "novydeckCapabilities" => self.plugin_states.enable(&event.payload),
+            "novydeckStateSubscriptions" => {
+                self.plugin_states.subscribe(&event.payload);
+                for state in self.plugin_states.snapshots(&self.monitor, Instant::now()) {
+                    sdk.send(state)?;
+                }
+            }
+            "novydeckStateOptions" => {
+                if let Some(reply) = self.plugin_states.options(&event.payload, &self.monitor) {
+                    sdk.send(reply)?;
+                }
+            }
             "willAppear" => {
                 self.observe(event.settings());
                 self.insert_key(&ctx, &event.action, event.settings());
@@ -2647,6 +2662,9 @@ impl Plugin for Home {
         }
         self.brightness_dispatch();
         self.cycle_dispatch();
+        for state in self.plugin_states.snapshots(&self.monitor, now) {
+            sdk.send(state)?;
+        }
         let contexts: Vec<String> = self.keys.keys().cloned().collect();
         for ctx in contexts {
             let Some(key) = self.keys.get(&ctx) else {
