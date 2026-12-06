@@ -402,8 +402,49 @@
   }
 
   const SCENE_KINDS = Object.freeze(['light_effect', 'select_option', 'scene']);
+  const FOLDER_FAVORITES_MODES = Object.freeze(['all', 'favorites_first', 'favorites_only']);
   const FOLDER_MAX_ITEMS = 200;
   const FOLDER_DEFAULT_PAGE_SIZE = 12;
+
+  function applyFolderFavorites(items, favorites, mode) {
+    const list = Array.isArray(items) ? items : [];
+    const favs = [];
+    const seenFav = new Set();
+    if (Array.isArray(favorites)) {
+      for (const raw of favorites) {
+        if (typeof raw !== 'string' || !raw || raw.length > 128) continue;
+        if (seenFav.has(raw)) continue;
+        seenFav.add(raw);
+        favs.push(raw);
+        if (favs.length >= FOLDER_MAX_ITEMS) break;
+      }
+    }
+    const resolvedMode = FOLDER_FAVORITES_MODES.includes(mode)
+      ? mode
+      : (favs.length > 0 ? 'favorites_only' : 'all');
+    let out = list;
+    if (resolvedMode === 'favorites_only') {
+      out = [];
+      for (const fav of favs) {
+        const match = list.find((it) => it && it.value === fav);
+        if (match) out.push(match);
+      }
+    } else if (resolvedMode === 'favorites_first') {
+      out = [];
+      const used = new Set();
+      for (const fav of favs) {
+        const idx = list.findIndex((it) => it && it.value === fav);
+        if (idx >= 0 && !used.has(idx)) {
+          used.add(idx);
+          out.push(list[idx]);
+        }
+      }
+      for (let i = 0; i < list.length; i += 1) {
+        if (!used.has(i)) out.push(list[i]);
+      }
+    }
+    return out.map((it, idx) => Object.assign({}, it, { id: String(idx) }));
+  }
 
   function isEntityAvailable(ent, connected = true) {
     if (connected === false || !ent || typeof ent !== 'object') return false;
@@ -472,9 +513,19 @@
       if (!ent) return fail('unknown_entity');
       if (!isEntityAvailable(ent, true)) return fail('unavailable');
       const values = extractStringList(ent, kind === 'light_effect' ? 'effect_list' : 'options');
-      const sliced = values.slice(0, max);
-      const items = sliced.map((val, idx) => ({ id: String(idx), label: val, value: val, entity: ent.id, kind }));
-      return { ok: true, writable: true, kind, entity: ent.id, items, total: values.length, truncated: values.length > max };
+      const curEffect = typeof ent.effect === 'string' ? ent.effect : (ent.attributes && typeof ent.attributes.effect === 'string' ? ent.attributes.effect : null);
+      const allItems = values.map((val, idx) => ({
+        id: String(idx),
+        label: val,
+        value: val,
+        entity: ent.id,
+        kind,
+        active: kind === 'select_option' ? val === ent.state : (ent.state.trim().toLowerCase() === 'on' && curEffect === val),
+      }));
+      const hasFav = Array.isArray(source.favorites) || typeof source.favorites_mode === 'string';
+      const ordered = hasFav ? applyFolderFavorites(allItems, source.favorites, source.favorites_mode) : allItems;
+      const sliced = ordered.slice(0, max).map((it, idx) => Object.assign({}, it, { id: String(idx) }));
+      return { ok: true, writable: true, kind, entity: ent.id, items: sliced, total: ordered.length, truncated: ordered.length > max };
     }
 
     if (kind === 'scene') {
@@ -500,15 +551,18 @@
       } else {
         return fail('missing_source');
       }
-      const sliced = matched.slice(0, max);
-      const items = sliced.map((e, idx) => ({
+      const allItems = matched.map((e, idx) => ({
         id: String(idx),
         label: typeof e.name === 'string' && e.name ? e.name : e.id,
         value: e.id,
         entity: e.id,
         kind: 'scene',
+        active: false,
       }));
-      return { ok: true, writable: true, kind: 'scene', items, total: matched.length, truncated: matched.length > max };
+      const hasFav = Array.isArray(source.favorites) || typeof source.favorites_mode === 'string';
+      const ordered = hasFav ? applyFolderFavorites(allItems, source.favorites, source.favorites_mode) : allItems;
+      const sliced = ordered.slice(0, max).map((it, idx) => Object.assign({}, it, { id: String(idx) }));
+      return { ok: true, writable: true, kind: 'scene', items: sliced, total: ordered.length, truncated: ordered.length > max };
     }
 
     return fail('invalid_kind');
@@ -562,10 +616,10 @@
   }
 
   const api = {
-    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, COLOR_TEMP_DEFAULT_STEP, COLOR_TEMP_MIN_STEP, COLOR_TEMP_MAX_STEP, CYCLE_SOURCES, CYCLE_MODES, CYCLE_MAX_ITEMS, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
+    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, COLOR_TEMP_DEFAULT_STEP, COLOR_TEMP_MIN_STEP, COLOR_TEMP_MAX_STEP, CYCLE_SOURCES, CYCLE_MODES, CYCLE_MAX_ITEMS, SCENE_KINDS, FOLDER_FAVORITES_MODES, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
     domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
     brightnessPercent, lightColorTempInfo, buildBrightnessSettings, buildColorTempSettings, cycleAvailableItems, buildCycleSettings,
-    isEntityAvailable, listScenesByPrefix, resolveSceneSource, buildSceneCommand, paginateItems,
+    isEntityAvailable, listScenesByPrefix, applyFolderFavorites, resolveSceneSource, buildSceneCommand, paginateItems,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HAPresets = api;
