@@ -1,5 +1,9 @@
 # Home Assistant / Maison Home Assistant
 
+EN (1.3.1): **Brightness +/-** adds an optional **White (temperature)** color mode (with optional Kelvin temperature, default 4000 K) to control white LEDs instead of keeping RGB, while existing keys keep their current mode unchanged.
+
+FR (1.3.1) : **Luminosité +/-** ajoute un mode **Blanc (température)** optionnel (avec température en kelvins facultative, 4000 K par défaut) pour régler la luminosité des LED blanches au lieu de conserver le mode RVB ; les touches existantes gardent le comportement actuel.
+
 EN (1.3.0): **Brightness +/-** adjusts a chosen light by 1% on click and ramps on hold (light and direction configurable). **Scene / effect** activates a light effect, a select option or a `scene.*` entity. **Scenes folder** browses available scenes/effects dynamically and requires NovyDeck 0.20.0 or later. Tested with a simulated Home Assistant; not tested with a real Home Assistant server or a physical deck.
 
 FR (1.3.0) : **Luminosité +/-** règle la lumière choisie par pas de 1 % au clic ou progressivement au maintien (lumière et sens configurables). **Scène / effet** active un effet lumineux, une option de sélection ou une entité `scene.*`. **Dossier de scènes** propose dynamiquement les scènes/effets disponibles et nécessite NovyDeck 0.20.0 ou plus récent. Validé avec Home Assistant simulé ; non testé sur un vrai serveur Home Assistant ni sur un deck physique.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1
+- Brightness +/-: optional **White (temperature)** color mode (`mode: "white"`, optional `kelvin`, default 4000 K) so brightness adjustments target white LEDs (`color_temp_kelvin`, clamped to entity min/max, keeping current kelvin if already in `color_temp`) instead of staying in RGB; existing keys default to `keep` with no automatic rewrite. Lights without `color_temp` support send no kelvin and show a warning in the inspector / Luminosité +/- : option **Mode de couleur : Blanc (température)** (`mode: "white"`, `kelvin` optionnel, 4000 K par défaut) pour régler les LED blanches (`color_temp_kelvin`, borné aux limites de l'entité, conservant la température courante si déjà en `color_temp`) au lieu de rester en RVB ; les touches existantes restent en mode `keep` sans réécriture. Si la lumière ne gère pas `color_temp`, aucun kelvin n'est envoyé et l'inspecteur l'indique.
+
 ## 1.3.0
 - Brightness +/-: click to adjust a light by 1%, hold to ramp, with configurable light and direction / Luminosité +/- : clic par pas de 1 %, maintien pour accélérer, lumière et sens configurables.
 - Scene / effect: activate a light effect, a select option or a `scene.*` entity / Scène / effet : active un effet lumineux, une option de sélection ou une entité `scene.*`.
