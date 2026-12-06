@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+- Brightness +/-: click to adjust a light by 1%, hold to ramp, with configurable light and direction / Luminosité +/- : clic par pas de 1 %, maintien pour accélérer, lumière et sens configurables.
+- Scene / effect: activate a light effect, a select option or a `scene.*` entity / Scène / effet : active un effet lumineux, une option de sélection ou une entité `scene.*`.
+- Scenes folder: dynamic scene/effect choices with selection validation; requires NovyDeck 0.20.0+ / Dossier de scènes : choix dynamiques de scènes/effets avec validation de la sélection ; nécessite NovyDeck 0.20.0+.
+- Validated with simulated Home Assistant; not tested with a real Home Assistant server or a physical deck / Validé avec Home Assistant simulé ; non testé sur un vrai serveur Home Assistant ni sur un deck physique.
+
 ## 1.2.1
 - "Toggle entity" now has its own **Action** menu (instead of the Domain / Service / JSON fields, which were shown there by mistake): Toggle first and by default, then the ready-made actions of the entity domain (light: turn on / off / brightness % / colour temperature; …). Visible as soon as an entity (from the list or typed by hand, domain deduced from the ID, even offline) or a group is chosen; groups offer Turn all on / Turn all off / Toggle. No "Custom" choice here / **Basculer une entité** a maintenant son propre menu **Action** (au lieu des champs Domaine / Service / JSON affichés à tort) : Basculer en premier et par défaut, puis les actions prêtes à l'emploi du domaine de l'entité ; visible dès qu'une entité (liste ou saisie manuelle, même hors connexion) ou un groupe est choisi. Pas de « Personnalisé » ici.
 - New `command` setting (preset id) stored with `domain` / `service` / `data`. Without `command` the key keeps toggling with `homeassistant.toggle` (or the group semantics) and ignores any leftover domain / service typed in older Toggle keys / nouveau réglage `command` ; sans lui la touche bascule comme avant et ignore les domaine / service résiduels des anciennes touches Basculer. The displayed on/off state is unchanged / l'état affiché est inchangé.
