@@ -32,11 +32,48 @@ const SCENE: &str = "com.novydeck.homeassistant.scene";
 const FOLDER: &str = "com.novydeck.homeassistant.scenes_folder";
 const MAX_FOLDER: usize = 200;
 const MAX_LIST: usize = 3000;
+const DEFAULT_WHITE_KELVIN: u32 = 4000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Direction {
     Up,
     Down,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BrightnessMode {
+    Keep,
+    White,
+}
+fn positive_kelvin(v: &Value) -> Option<u32> {
+    v.as_u64()
+        .filter(|&n| n > 0)
+        .and_then(|n| u32::try_from(n).ok())
+        .or_else(|| {
+            v.as_f64()
+                .filter(|n| n.is_finite() && *n >= 1.0 && *n <= u32::MAX as f64)
+                .map(|n| n.round() as u32)
+        })
+}
+fn resolve_white_kelvin(settings: &Value, e: &Entity) -> Option<u32> {
+    let supports_ct = e.attributes["supported_color_modes"]
+        .as_array()
+        .is_some_and(|modes| modes.iter().any(|m| m.as_str() == Some("color_temp")));
+    if !supports_ct {
+        return None;
+    }
+    let current = (e.attributes["color_mode"].as_str() == Some("color_temp"))
+        .then(|| positive_kelvin(&e.attributes["color_temp_kelvin"]))
+        .flatten();
+    let configured = positive_kelvin(&settings["kelvin"]);
+    let k = current.or(configured).unwrap_or(DEFAULT_WHITE_KELVIN);
+    let min = positive_kelvin(&e.attributes["min_color_temp_kelvin"]);
+    let max = positive_kelvin(&e.attributes["max_color_temp_kelvin"]);
+    Some(match (min, max) {
+        (Some(lo), Some(hi)) if lo <= hi => k.clamp(lo, hi),
+        (Some(lo), _) => k.max(lo),
+        (None, Some(hi)) => k.min(hi),
+        (None, None) => k,
+    })
 }
 
 /// Plan local monotone : l'horloge est passée par l'appelant, sans état réseau ni thread WS.
@@ -44,6 +81,7 @@ struct Brightness {
     entity: String,
     direction: Direction,
     target: u8,
+    color_temp_kelvin: Option<u32>,
     sent: Option<u8>,
     in_flight: bool,
     held: bool,
@@ -62,6 +100,12 @@ impl Brightness {
             "down" => Direction::Down,
             _ => return Err("Direction invalide"),
         };
+        let mode = match &settings["mode"] {
+            Value::Null => BrightnessMode::Keep,
+            Value::String(s) if s == "keep" => BrightnessMode::Keep,
+            Value::String(s) if s == "white" => BrightnessMode::White,
+            _ => return Err("Mode invalide"),
+        };
         let e = lookup.flatten().ok_or("État indisponible")?;
         let base = match e.state.to_ascii_lowercase().as_str() {
             "off" => 0,
@@ -74,10 +118,15 @@ impl Brightness {
             }
             _ => return Err("État indisponible"),
         };
+        let color_temp_kelvin = match mode {
+            BrightnessMode::Keep => None,
+            BrightnessMode::White => resolve_white_kelvin(settings, &e),
+        };
         let mut plan = Self {
             entity: id.to_owned(),
             direction,
             target: base,
+            color_temp_kelvin,
             sent: None,
             in_flight: false,
             held: true,
@@ -114,9 +163,18 @@ impl Brightness {
         !self.in_flight && self.sent != Some(self.target)
     }
 }
-fn brightness_call(entity: &str, target: u8) -> (&'static str, Value) {
+fn brightness_call(
+    entity: &str,
+    target: u8,
+    color_temp_kelvin: Option<u32>,
+) -> (&'static str, Value) {
     if target == 0 {
         ("/api/services/light/turn_off", json!({"entity_id":entity}))
+    } else if let Some(kelvin) = color_temp_kelvin {
+        (
+            "/api/services/light/turn_on",
+            json!({"entity_id":entity,"brightness_pct":target,"color_temp_kelvin":kelvin}),
+        )
     } else {
         (
             "/api/services/light/turn_on",
@@ -536,7 +594,14 @@ fn preset_hints(domain: &str, e: &Entity) -> Vec<(&'static str, Value)> {
     };
     let mut out = Vec::new();
     match domain {
-        "light" => out.extend(texts("effect_list").map(|v| ("effect_list", v))),
+        "light" => {
+            out.extend(texts("effect_list").map(|v| ("effect_list", v)));
+            out.extend(texts("supported_color_modes").map(|v| ("supported_color_modes", v)));
+            out.extend(number("min_color_temp_kelvin").map(|v| ("min_color_temp_kelvin", v)));
+            out.extend(number("max_color_temp_kelvin").map(|v| ("max_color_temp_kelvin", v)));
+            out.extend(number("color_temp_kelvin").map(|v| ("color_temp_kelvin", v)));
+            out.extend(number("brightness").map(|v| ("brightness", v)));
+        }
         "select" | "input_select" => out.extend(texts("options").map(|v| ("options", v))),
         "climate" => out.extend(texts("hvac_modes").map(|v| ("hvac_modes", v))),
         "number" | "input_number" => {
@@ -1165,7 +1230,7 @@ impl Home {
             }
             plan.sent = Some(plan.target);
             plan.in_flight = true;
-            Some((ctx.clone(), (plan.entity.clone(), plan.target)))
+            Some((ctx.clone(), (plan.entity.clone(), plan.target, plan.color_temp_kelvin)))
         }) else {
             return;
         };
@@ -1178,7 +1243,7 @@ impl Home {
         thread::spawn(move || {
             let result = (|| {
                 let secret = vault.load()?.ok_or("Non connecté")?;
-                let (path, body) = brightness_call(&plan.0, plan.1);
+                let (path, body) = brightness_call(&plan.0, plan.1, plan.2);
                 request(&config, &secret, path, body)
             })();
             let _ = sender.send(BrightReply {
@@ -1246,6 +1311,7 @@ impl Home {
             // Re-appui rapide pendant qu'un appel précédent est encore en vol :
             // on repart de la cible locale (monotone) sans lancer de seconde requête concurrente.
             plan.direction = fresh.direction;
+            plan.color_temp_kelvin = fresh.color_temp_kelvin;
             plan.hold = fresh.hold;
             plan.held = true;
             plan.steps = 0;
@@ -2041,17 +2107,181 @@ mod tests {
         p.tick(now + Duration::from_secs(5));
         assert_eq!(p.target, 0);
         assert_eq!(
-            brightness_call("light.salon", 0),
+            brightness_call("light.salon", 0, None),
             (
                 "/api/services/light/turn_off",
                 json!({"entity_id":"light.salon"})
             )
         );
         assert_eq!(
-            brightness_call("light.salon", 100),
+            brightness_call("light.salon", 100, None),
             (
                 "/api/services/light/turn_on",
                 json!({"entity_id":"light.salon","brightness_pct":100})
+            )
+        );
+    }
+    #[test]
+    fn brightness_mode_keep_and_white_kelvin_resolution() {
+        let now = Instant::now();
+        let h60a1_rgb = Entity {
+            state: "on".into(),
+            attributes: json!({
+                "brightness": 90,
+                "color_mode": "rgb",
+                "supported_color_modes": ["color_temp", "rgb"],
+                "min_color_temp_kelvin": 2200,
+                "max_color_temp_kelvin": 6500
+            }),
+        };
+        // 1. Défaut (mode absent) et mode keep explicite : aucun color_temp_kelvin envoyé.
+        for settings in [
+            json!({"entity":"light.chambre_plafonnier","direction":"up"}),
+            json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"keep","kelvin":3000}),
+        ] {
+            let p = Brightness::start(&settings, Some(Some(h60a1_rgb.clone())), now).unwrap();
+            assert_eq!(p.color_temp_kelvin, None);
+            assert_eq!(
+                brightness_call(&p.entity, p.target, p.color_temp_kelvin),
+                (
+                    "/api/services/light/turn_on",
+                    json!({"entity_id":"light.chambre_plafonnier","brightness_pct":36})
+                )
+            );
+        }
+        // Mode invalide refusé.
+        assert!(Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"rainbow"}),
+            Some(Some(h60a1_rgb.clone())),
+            now,
+        ).is_err());
+        // 2. Mode white, entité déjà en color_temp : conserve color_temp_kelvin courant.
+        let h60a1_ct = Entity {
+            state: "on".into(),
+            attributes: json!({
+                "brightness": 90,
+                "color_mode": "color_temp",
+                "color_temp_kelvin": 3200,
+                "supported_color_modes": ["color_temp", "rgb"],
+                "min_color_temp_kelvin": 2200,
+                "max_color_temp_kelvin": 6500
+            }),
+        };
+        let p = Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white","kelvin":5000}),
+            Some(Some(h60a1_ct)),
+            now,
+        ).unwrap();
+        assert_eq!(p.color_temp_kelvin, Some(3200));
+        assert_eq!(
+            brightness_call(&p.entity, p.target, p.color_temp_kelvin),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.chambre_plafonnier","brightness_pct":36,"color_temp_kelvin":3200})
+            )
+        );
+        // 3. Mode white, entité en rgb avec kelvin réglé : utilise kelvin réglé.
+        let p = Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white","kelvin":3000}),
+            Some(Some(h60a1_rgb.clone())),
+            now,
+        ).unwrap();
+        assert_eq!(p.color_temp_kelvin, Some(3000));
+        assert_eq!(
+            brightness_call(&p.entity, p.target, p.color_temp_kelvin),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.chambre_plafonnier","brightness_pct":36,"color_temp_kelvin":3000})
+            )
+        );
+        // 4. Mode white, entité en rgb sans kelvin réglé : défaut 4000 K.
+        let p = Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white"}),
+            Some(Some(h60a1_rgb.clone())),
+            now,
+        ).unwrap();
+        assert_eq!(p.color_temp_kelvin, Some(4000));
+        assert_eq!(
+            brightness_call(&p.entity, p.target, p.color_temp_kelvin),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.chambre_plafonnier","brightness_pct":36,"color_temp_kelvin":4000})
+            )
+        );
+        // 5. Bornage min/max_color_temp_kelvin.
+        let p_low = Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white","kelvin":1500}),
+            Some(Some(h60a1_rgb.clone())),
+            now,
+        ).unwrap();
+        assert_eq!(p_low.color_temp_kelvin, Some(2200));
+        let p_high = Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white","kelvin":9000}),
+            Some(Some(h60a1_rgb.clone())),
+            now,
+        ).unwrap();
+        assert_eq!(p_high.color_temp_kelvin, Some(6500));
+        // 6. Entité sans color_temp : aucun color_temp_kelvin envoyé.
+        let rgb_only = Entity {
+            state: "on".into(),
+            attributes: json!({"brightness":90,"color_mode":"rgb","supported_color_modes":["rgb"]}),
+        };
+        let p_no_ct = Brightness::start(
+            &json!({"entity":"light.anneau","direction":"up","mode":"white","kelvin":4000}),
+            Some(Some(rgb_only)),
+            now,
+        ).unwrap();
+        assert_eq!(p_no_ct.color_temp_kelvin, None);
+        assert_eq!(
+            brightness_call(&p_no_ct.entity, p_no_ct.target, p_no_ct.color_temp_kelvin),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.anneau","brightness_pct":36})
+            )
+        );
+        // 7. Depuis éteint en mode white : allumage en blanc (1 %, 4000 K).
+        let h60a1_off = Entity {
+            state: "off".into(),
+            attributes: json!({
+                "supported_color_modes": ["color_temp", "rgb"],
+                "min_color_temp_kelvin": 2200,
+                "max_color_temp_kelvin": 6500
+            }),
+        };
+        let p_off = Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white"}),
+            Some(Some(h60a1_off)),
+            now,
+        ).unwrap();
+        assert_eq!(p_off.target, 1);
+        assert_eq!(
+            brightness_call(&p_off.entity, p_off.target, p_off.color_temp_kelvin),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.chambre_plafonnier","brightness_pct":1,"color_temp_kelvin":4000})
+            )
+        );
+        // 8. Passage à 1 % -> 0 % en mode white : turn_off inchangé sans kelvin.
+        let h60a1_low = Entity {
+            state: "on".into(),
+            attributes: json!({
+                "brightness": 1,
+                "supported_color_modes": ["color_temp", "rgb"],
+                "min_color_temp_kelvin": 2200,
+                "max_color_temp_kelvin": 6500
+            }),
+        };
+        let p_zero = Brightness::start(
+            &json!({"entity":"light.chambre_plafonnier","direction":"down","mode":"white"}),
+            Some(Some(h60a1_low)),
+            now,
+        ).unwrap();
+        assert_eq!(p_zero.target, 0);
+        assert_eq!(
+            brightness_call(&p_zero.entity, p_zero.target, p_zero.color_temp_kelvin),
+            (
+                "/api/services/light/turn_off",
+                json!({"entity_id":"light.chambre_plafonnier"})
             )
         );
     }
@@ -2377,7 +2607,7 @@ mod tests {
             }
         });
         for target in [51, 0] {
-            let (path, body) = brightness_call("light.salon", target);
+            let (path, body) = brightness_call("light.salon", target, None);
             request(&config, &secret, path, body).unwrap();
         }
         server.join().unwrap();
@@ -2447,6 +2677,20 @@ mod tests {
         let light_hints = preset_hints("light", &effects);
         assert_eq!(light_hints[0].0, "effect_list");
         assert_eq!(light_hints[0].1.as_array().unwrap().len(), 200);
+        let light_ct = Entity {
+            state: "on".into(),
+            attributes: json!({
+                "supported_color_modes": ["color_temp", "rgb"],
+                "min_color_temp_kelvin": 2200,
+                "max_color_temp_kelvin": 6500,
+                "color_temp_kelvin": 4000
+            }),
+        };
+        let ct_hints = preset_hints("light", &light_ct);
+        assert!(ct_hints.contains(&("supported_color_modes", json!(["color_temp", "rgb"]))));
+        assert!(ct_hints.contains(&("min_color_temp_kelvin", json!(2200.0))));
+        assert!(ct_hints.contains(&("max_color_temp_kelvin", json!(6500.0))));
+        assert!(ct_hints.contains(&("color_temp_kelvin", json!(4000.0))));
     }
     fn st(state: &str) -> Lookup {
         Some(Some(ent(state)))

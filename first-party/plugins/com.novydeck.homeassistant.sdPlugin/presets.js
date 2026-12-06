@@ -206,6 +206,30 @@
   }
 
   const BRIGHTNESS_DIRECTIONS = Object.freeze(['up', 'down']);
+  const BRIGHTNESS_MODES = Object.freeze(['keep', 'white']);
+  const DEFAULT_WHITE_KELVIN = 4000;
+  function lightColorTempInfo(ent) {
+    if (!ent || typeof ent !== 'object') {
+      return { known: false, supported: false, min: null, max: null, current: null };
+    }
+    const attrs = ent.attributes && typeof ent.attributes === 'object' ? ent.attributes : null;
+    const rawModes = Array.isArray(ent.supported_color_modes) ? ent.supported_color_modes
+      : attrs && Array.isArray(attrs.supported_color_modes) ? attrs.supported_color_modes : null;
+    const known = Array.isArray(rawModes);
+    const supported = known && rawModes.includes('color_temp');
+    const posNum = (k) => {
+      const v = typeof ent[k] === 'number' ? ent[k]
+        : attrs && typeof attrs[k] === 'number' ? attrs[k] : null;
+      return v !== null && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+    };
+    return {
+      known,
+      supported,
+      min: posNum('min_color_temp_kelvin'),
+      max: posNum('max_color_temp_kelvin'),
+      current: posNum('color_temp_kelvin'),
+    };
+  }
   function brightnessPercent(ent, connected = true) {
     if (connected === false) return { available: false, percent: null, reason: 'offline' };
     if (!ent || typeof ent !== 'object' || typeof ent.id !== 'string' || !ent.id.startsWith('light.')) {
@@ -229,13 +253,28 @@
     }
     return { available: false, percent: null, reason: 'no_brightness' };
   }
-  function buildBrightnessSettings(prev, entity, direction) {
+  function buildBrightnessSettings(prev, entity, direction, mode, kelvin) {
     const id = typeof entity === 'string' ? entity.trim() : '';
     if (!/^light\.[a-z0-9_]+$/.test(id)) return null;
     const dir = direction === 'down' ? 'down' : direction === 'up' ? 'up' : null;
     if (!dir) return null;
     const out = { entity: id, direction: dir };
     if (prev && typeof prev === 'object' && typeof prev.hold === 'boolean') out.hold = prev.hold;
+    const resolvedMode = mode === undefined
+      ? (prev && typeof prev === 'object' && BRIGHTNESS_MODES.includes(prev.mode) ? prev.mode : 'keep')
+      : (BRIGHTNESS_MODES.includes(mode) ? mode : null);
+    if (!resolvedMode) return null;
+    if (resolvedMode === 'white') {
+      out.mode = 'white';
+      const rawK = kelvin === undefined
+        ? (prev && typeof prev === 'object' ? prev.kelvin : undefined)
+        : kelvin;
+      if (rawK !== undefined && rawK !== null && String(rawK).trim() !== '') {
+        const n = Number(rawK);
+        if (!Number.isInteger(n) || n < 1000 || n > 20000) return null;
+        out.kelvin = n;
+      }
+    }
     return out;
   }
 
@@ -400,9 +439,9 @@
   }
 
   const api = {
-    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
+    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
     domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
-    brightnessPercent, buildBrightnessSettings,
+    brightnessPercent, lightColorTempInfo, buildBrightnessSettings,
     isEntityAvailable, listScenesByPrefix, resolveSceneSource, buildSceneCommand, paginateItems,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

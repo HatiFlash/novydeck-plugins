@@ -26,10 +26,20 @@ test('contrat luminosité pur : format strict, maintien hérité, pourcentage et
   assert.deepEqual(presets.brightnessPercent(lights[0]), { available: true, percent: 50, reason: 'ok' });
   assert.deepEqual(presets.brightnessPercent(lights[1]), { available: true, percent: 0, reason: 'off' });
   assert.equal(presets.brightnessPercent(lights[0], false).available, false);
+  assert.deepEqual(presets.BRIGHTNESS_MODES, ['keep', 'white']);
+  assert.deepEqual(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'keep', ''), { entity: 'light.salon', direction: 'up' });
+  assert.deepEqual(presets.buildBrightnessSettings({ hold: false }, 'light.salon', 'up', 'white', ''), { entity: 'light.salon', direction: 'up', hold: false, mode: 'white' });
+  assert.deepEqual(presets.buildBrightnessSettings({ hold: false }, 'light.salon', 'down', 'white', '3200'), { entity: 'light.salon', direction: 'down', hold: false, mode: 'white', kelvin: 3200 });
+  assert.deepEqual(presets.buildBrightnessSettings({ mode: 'white', kelvin: 3200 }, 'light.salon', 'down', 'keep', '3200'), { entity: 'light.salon', direction: 'down' });
+  assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'invalid', ''), null);
+  assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'white', 'abc'), null);
+  assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'white', '500'), null);
+  assert.deepEqual(presets.lightColorTempInfo(lights[0]), { known: true, supported: true, min: 2200, max: 6500, current: null });
+  assert.deepEqual(presets.lightColorTempInfo(lights[1]), { known: true, supported: false, min: null, max: null, current: null });
 });
 const lights = [
-  { id: 'light.salon', domain: 'light', name: 'Salon', state: 'on', brightness: 128 },
-  { id: 'light.couloir', domain: 'light', name: 'Couloir', state: 'off' },
+  { id: 'light.salon', domain: 'light', name: 'Salon', state: 'on', brightness: 128, supported_color_modes: ['color_temp', 'rgb'], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 },
+  { id: 'light.couloir', domain: 'light', name: 'Couloir', state: 'off', supported_color_modes: ['rgb'] },
   { id: 'light.hs', domain: 'light', name: 'Hors service', state: 'unavailable' },
   { id: 'switch.bureau', domain: 'switch', name: 'Bureau', state: 'on' },
 ];
@@ -124,6 +134,40 @@ test('inspecteur luminosité : rendu FR/EN, persistance, action héritée, hors 
       assert.equal(await page.locator('#brightnessCard').isVisible(), false);
       assert.equal(await page.locator('#serviceCard').isVisible(), true);
       assert.equal(await page.locator('#entity').inputValue(), 'light.salon');
+      assert.deepEqual(await saved(), []);
+    } finally { await context.close(); }
+  });
+  await t.test('FR : mode blanc, température (K), préservation des réglages et lumière sans color_temp', async () => {
+    const { context, page, saved } = await open(browser, { settings: { entity: 'light.salon', direction: 'up', hold: false } });
+    try {
+      assert.equal(await page.locator('#brightnessMode').inputValue(), 'keep');
+      assert.equal(await page.locator('#brightnessKelvinField').isVisible(), false);
+      assert.deepEqual(await saved(), []);
+      await page.selectOption('#brightnessMode', 'white');
+      assert.equal(await page.locator('#brightnessKelvinField').isVisible(), true);
+      await page.fill('#brightnessKelvin', '3200');
+      await page.locator('#brightnessKelvin').dispatchEvent('change');
+      await page.selectOption('#brightnessDirection', 'down');
+      assert.deepEqual(await saved(), [
+        { entity: 'light.salon', direction: 'up', hold: false, mode: 'white' },
+        { entity: 'light.salon', direction: 'up', hold: false, mode: 'white', kelvin: 3200 },
+        { entity: 'light.salon', direction: 'down', hold: false, mode: 'white', kelvin: 3200 },
+      ]);
+      // Sélection d'une lumière ne supportant pas color_temp : avertissement affiché.
+      await page.locator('#brightnessResults [data-id="light.couloir"]').click();
+      assert.equal(await page.locator('#brightnessColorTempWarn').isVisible(), true);
+      assert.match(await page.locator('#brightnessColorTempWarn').innerText(), /température|blanc/i);
+    } finally { await context.close(); }
+  });
+  await t.test('EN : chargement d’une touche mode blanc sans réécriture automatique', async () => {
+    const settings = { entity: 'light.salon', direction: 'up', hold: false, mode: 'white', kelvin: 3500 };
+    const { context, page, saved } = await open(browser, { lang: 'en', settings });
+    try {
+      assert.equal(await page.locator('#brightnessMode').inputValue(), 'white');
+      assert.equal(await page.locator('#brightnessKelvinField').isVisible(), true);
+      assert.equal(await page.locator('#brightnessKelvin').inputValue(), '3500');
+      assert.match(await page.locator('#brightnessMode').innerText(), /Keep current mode/);
+      assert.match(await page.locator('#brightnessMode').innerText(), /White/);
       assert.deepEqual(await saved(), []);
     } finally { await context.close(); }
   });
