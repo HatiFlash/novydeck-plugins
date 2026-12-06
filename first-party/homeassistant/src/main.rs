@@ -1230,7 +1230,10 @@ impl Home {
             }
             plan.sent = Some(plan.target);
             plan.in_flight = true;
-            Some((ctx.clone(), (plan.entity.clone(), plan.target, plan.color_temp_kelvin)))
+            Some((
+                ctx.clone(),
+                (plan.entity.clone(), plan.target, plan.color_temp_kelvin),
+            ))
         }) else {
             return;
         };
@@ -2154,7 +2157,8 @@ mod tests {
             &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"rainbow"}),
             Some(Some(h60a1_rgb.clone())),
             now,
-        ).is_err());
+        )
+        .is_err());
         // 2. Mode white, entité déjà en color_temp : conserve color_temp_kelvin courant.
         let h60a1_ct = Entity {
             state: "on".into(),
@@ -2199,7 +2203,8 @@ mod tests {
             &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white"}),
             Some(Some(h60a1_rgb.clone())),
             now,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(p.color_temp_kelvin, Some(4000));
         assert_eq!(
             brightness_call(&p.entity, p.target, p.color_temp_kelvin),
@@ -2215,12 +2220,26 @@ mod tests {
             now,
         ).unwrap();
         assert_eq!(p_low.color_temp_kelvin, Some(2200));
+        assert_eq!(
+            brightness_call(&p_low.entity, p_low.target, p_low.color_temp_kelvin),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.chambre_plafonnier","brightness_pct":36,"color_temp_kelvin":2200})
+            )
+        );
         let p_high = Brightness::start(
             &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white","kelvin":9000}),
             Some(Some(h60a1_rgb.clone())),
             now,
         ).unwrap();
         assert_eq!(p_high.color_temp_kelvin, Some(6500));
+        assert_eq!(
+            brightness_call(&p_high.entity, p_high.target, p_high.color_temp_kelvin),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.chambre_plafonnier","brightness_pct":36,"color_temp_kelvin":6500})
+            )
+        );
         // 6. Entité sans color_temp : aucun color_temp_kelvin envoyé.
         let rgb_only = Entity {
             state: "on".into(),
@@ -2230,7 +2249,8 @@ mod tests {
             &json!({"entity":"light.anneau","direction":"up","mode":"white","kelvin":4000}),
             Some(Some(rgb_only)),
             now,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(p_no_ct.color_temp_kelvin, None);
         assert_eq!(
             brightness_call(&p_no_ct.entity, p_no_ct.target, p_no_ct.color_temp_kelvin),
@@ -2252,7 +2272,8 @@ mod tests {
             &json!({"entity":"light.chambre_plafonnier","direction":"up","mode":"white"}),
             Some(Some(h60a1_off)),
             now,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(p_off.target, 1);
         assert_eq!(
             brightness_call(&p_off.entity, p_off.target, p_off.color_temp_kelvin),
@@ -2275,7 +2296,8 @@ mod tests {
             &json!({"entity":"light.chambre_plafonnier","direction":"down","mode":"white"}),
             Some(Some(h60a1_low)),
             now,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(p_zero.target, 0);
         assert_eq!(
             brightness_call(&p_zero.entity, p_zero.target, p_zero.color_temp_kelvin),
