@@ -10,3 +10,4 @@ serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 ab_glyph = "0.2"
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std"] }

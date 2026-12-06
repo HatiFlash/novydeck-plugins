@@ -1,39 +1,67 @@
-use std::{collections::HashMap, io::Cursor, net::TcpStream, sync::mpsc, thread, time::Duration};
 use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
 use base64::Engine;
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde_json::{json, Value};
+use std::{collections::HashMap, io::Cursor, net::TcpStream, sync::mpsc, thread, time::Duration};
 use tungstenite::{connect, stream::MaybeTlsStream, Message};
 
 pub const SIZE: u32 = 144;
 const FONT: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Args { pub port: u16, pub uuid: String, pub register_event: String }
+pub struct Args {
+    pub port: u16,
+    pub uuid: String,
+    pub register_event: String,
+}
 impl Args {
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
-        let mut it = args.into_iter(); let mut map = HashMap::new();
+        let mut it = args.into_iter();
+        let mut map = HashMap::new();
         while let Some(key) = it.next() {
-            if !key.starts_with('-') { return Err(format!("Unexpected argument: {key}")); }
+            if !key.starts_with('-') {
+                return Err(format!("Unexpected argument: {key}"));
+            }
             map.insert(key, it.next().ok_or("Missing argument value")?);
         }
-        let port = map.get("-port").ok_or("Missing -port")?.parse::<u16>().map_err(|_| "Invalid port")?;
-        if port == 0 { return Err("Invalid port".into()); }
-        Ok(Self { port, uuid: map.remove("-pluginUUID").ok_or("Missing -pluginUUID")?,
-            register_event: map.remove("-registerEvent").ok_or("Missing -registerEvent")? })
+        let port = map
+            .get("-port")
+            .ok_or("Missing -port")?
+            .parse::<u16>()
+            .map_err(|_| "Invalid port")?;
+        if port == 0 {
+            return Err("Invalid port".into());
+        }
+        Ok(Self {
+            port,
+            uuid: map.remove("-pluginUUID").ok_or("Missing -pluginUUID")?,
+            register_event: map
+                .remove("-registerEvent")
+                .ok_or("Missing -registerEvent")?,
+        })
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct Event { pub name: String, pub action: String, pub context: String, pub payload: Value }
+pub struct Event {
+    pub name: String,
+    pub action: String,
+    pub context: String,
+    pub payload: Value,
+}
 impl Event {
     pub fn parse(raw: &str) -> Result<Self, serde_json::Error> {
         let value: Value = serde_json::from_str(raw)?;
-        Ok(Self { name: value["event"].as_str().unwrap_or("").into(),
+        Ok(Self {
+            name: value["event"].as_str().unwrap_or("").into(),
             action: value["action"].as_str().unwrap_or("").into(),
-            context: value["context"].as_str().unwrap_or("").into(), payload: value["payload"].clone() })
+            context: value["context"].as_str().unwrap_or("").into(),
+            payload: value["payload"].clone(),
+        })
     }
-    pub fn settings(&self) -> &Value { &self.payload["settings"] }
+    pub fn settings(&self) -> &Value {
+        &self.payload["settings"]
+    }
 }
 
 pub trait Plugin {
@@ -44,7 +72,10 @@ pub trait Plugin {
 /// Provenance of a reported state. `Local` is only the plugin's last successful command,
 /// not a measurement of external hardware or software.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StateSource { Confirmed, Local }
+pub enum StateSource {
+    Confirmed,
+    Local,
+}
 
 pub fn state_message(context: &str, on: bool, source: StateSource) -> Value {
     json!({"event":"setState", "context":context, "payload":{
@@ -58,8 +89,70 @@ pub fn unknown_state_message(context: &str) -> Value {
     json!({"event":"novydeckStateUnknown", "context":context})
 }
 
-pub struct Client { ws: tungstenite::WebSocket<MaybeTlsStream<TcpStream>> }
+/// A read-only observation, unrelated to the graphical `setState` key action.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PluginStateValue {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+/// The host derives plugin identity from its authenticated WebSocket registration.
+/// Invalid keys, non-finite numbers and non-UTC timestamps are never sent.
+pub fn plugin_state_message(
+    key: &str,
+    instance: &str,
+    value: Option<PluginStateValue>,
+    observed_at: &str,
+) -> Result<Value, String> {
+    if key.len() > 128
+        || key.is_empty()
+        || !key.as_bytes()[0].is_ascii_lowercase()
+        || !key.as_bytes()[1..].iter().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'.' | b'-')
+        })
+    {
+        return Err("invalid plugin state key".into());
+    }
+    let date = chrono::DateTime::parse_from_rfc3339(observed_at).map_err(|e| e.to_string())?;
+    if date.offset().local_minus_utc() != 0 || !observed_at.ends_with('Z') {
+        return Err("observedAt must be UTC (Z)".into());
+    }
+    let (status, value) = match value {
+        None => ("unknown", Value::Null),
+        Some(PluginStateValue::Bool(v)) => ("known", json!(v)),
+        Some(PluginStateValue::Number(v)) if v.is_finite() => ("known", json!(v)),
+        Some(PluginStateValue::Number(_)) => return Err("non-finite number".into()),
+        Some(PluginStateValue::Text(v)) => ("known", json!(v)),
+    };
+    Ok(
+        json!({"event":"setPluginState","payload":{"key":key,"instance":instance,"status":status,"value":value,"observedAt":observed_at}}),
+    )
+}
+
+pub struct Client {
+    ws: tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
+    plugin_states_capable: bool,
+}
 impl Client {
+    pub fn plugin_states_capable(&self) -> bool {
+        self.plugin_states_capable
+    }
+    /// No-op on hosts without the explicit 0.21 capability announcement.
+    pub fn plugin_state(
+        &mut self,
+        key: &str,
+        instance: &str,
+        value: Option<PluginStateValue>,
+        observed_at: &str,
+    ) -> Result<(), String> {
+        let message = plugin_state_message(key, instance, value, observed_at)?;
+        if self.plugin_states_capable {
+            self.send(message)
+        } else {
+            Ok(())
+        }
+    }
     pub fn state(&mut self, context: &str, on: bool, source: StateSource) -> Result<(), String> {
         self.send(state_message(context, on, source))
     }
@@ -67,10 +160,14 @@ impl Client {
         self.send(unknown_state_message(context))
     }
     pub fn send(&mut self, value: Value) -> Result<(), String> {
-        self.ws.send(Message::Text(value.to_string())).map_err(|e| e.to_string())
+        self.ws
+            .send(Message::Text(value.to_string()))
+            .map_err(|e| e.to_string())
     }
     pub fn title(&mut self, context: &str, title: &str) -> Result<(), String> {
-        self.send(json!({"event":"setTitle", "context":context, "payload":{"title": title, "target":0}}))
+        self.send(
+            json!({"event":"setTitle", "context":context, "payload":{"title": title, "target":0}}),
+        )
     }
     pub fn image(&mut self, context: &str, png: &[u8]) -> Result<(), String> {
         let data = base64::engine::general_purpose::STANDARD.encode(png);
@@ -82,8 +179,12 @@ impl Client {
     pub fn inspector(&mut self, context: &str, payload: Value) -> Result<(), String> {
         self.send(json!({"event":"sendToPropertyInspector", "context":context, "payload":payload}))
     }
-    pub fn ok(&mut self, context: &str) -> Result<(), String> { self.send(json!({"event":"showOk", "context":context})) }
-    pub fn alert(&mut self, context: &str) -> Result<(), String> { self.send(json!({"event":"showAlert", "context":context})) }
+    pub fn ok(&mut self, context: &str) -> Result<(), String> {
+        self.send(json!({"event":"showOk", "context":context}))
+    }
+    pub fn alert(&mut self, context: &str) -> Result<(), String> {
+        self.send(json!({"event":"showAlert", "context":context}))
+    }
     pub fn log(&mut self, message: &str) -> Result<(), String> {
         self.send(json!({"event":"logMessage", "payload":{"message":message}}))
     }
@@ -92,26 +193,48 @@ impl Client {
 pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
     let args = Args::parse(std::env::args().skip(1))?;
     let (ws, _) = connect(format!("ws://127.0.0.1:{}", args.port)).map_err(|e| e.to_string())?;
-    let mut sdk = Client { ws };
+    let mut sdk = Client {
+        ws,
+        plugin_states_capable: false,
+    };
     sdk.send(json!({"event":args.register_event, "uuid":args.uuid}))?;
     if let MaybeTlsStream::Plain(stream) = sdk.ws.get_mut() {
         stream.set_nonblocking(true).map_err(|e| e.to_string())?;
     }
     let (tx, rx) = mpsc::channel();
-    thread::spawn(move || loop { thread::sleep(Duration::from_millis(200)); if tx.send(()).is_err() { break; } });
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_millis(200));
+        if tx.send(()).is_err() {
+            break;
+        }
+    });
     loop {
         match sdk.ws.read() {
-            Ok(Message::Text(raw)) => { match Event::parse(&raw) {
-                Ok(event) => plugin.event(event, &mut sdk)?,
-                Err(err) => { let _ = sdk.log(&format!("Invalid event: {err}")); }
-            } },
-            Ok(Message::Ping(data)) => sdk.ws.send(Message::Pong(data)).map_err(|e| e.to_string())?,
+            Ok(Message::Text(raw)) => match Event::parse(&raw) {
+                Ok(event) => {
+                    if event.name == "novydeckCapabilities" {
+                        sdk.plugin_states_capable =
+                            event.payload["pluginStates"].as_u64() == Some(1);
+                    }
+                    plugin.event(event, &mut sdk)?
+                }
+                Err(err) => {
+                    let _ = sdk.log(&format!("Invalid event: {err}"));
+                }
+            },
+            Ok(Message::Ping(data)) => sdk
+                .ws
+                .send(Message::Pong(data))
+                .map_err(|e| e.to_string())?,
             Ok(Message::Close(_)) | Err(tungstenite::Error::ConnectionClosed) => return Ok(()),
-            Err(tungstenite::Error::Io(ref err)) if err.kind() == std::io::ErrorKind::WouldBlock => {},
+            Err(tungstenite::Error::Io(ref err))
+                if err.kind() == std::io::ErrorKind::WouldBlock => {}
             Err(err) => return Err(err.to_string()),
             _ => {}
         }
-        while rx.try_recv().is_ok() { plugin.tick(&mut sdk)?; }
+        while rx.try_recv().is_ok() {
+            plugin.tick(&mut sdk)?;
+        }
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -120,14 +243,23 @@ pub fn render(lines: &[&str], progress: Option<f32>) -> Result<Vec<u8>, String> 
     let font = FontRef::try_from_slice(FONT).map_err(|e| e.to_string())?;
     let mut img = RgbaImage::from_pixel(SIZE, SIZE, Rgba([18, 24, 36, 255]));
     for (i, line) in lines.iter().take(4).enumerate() {
-        let scale = PxScale::from(if line.chars().count() > 12 { 15.0 } else { 23.0 });
+        let scale = PxScale::from(if line.chars().count() > 12 {
+            15.0
+        } else {
+            23.0
+        });
         let scaled = font.as_scaled(scale);
-        let width: f32 = line.chars().map(|c| scaled.h_advance(scaled.glyph_id(c))).sum();
+        let width: f32 = line
+            .chars()
+            .map(|c| scaled.h_advance(scaled.glyph_id(c)))
+            .sum();
         let mut x = ((SIZE as f32 - width) / 2.0).max(2.0);
         let y = 32.0 + i as f32 * 29.0;
         for ch in line.chars() {
             let id = scaled.glyph_id(ch);
-            if let Some(outline) = font.outline_glyph(id.with_scale_and_position(scale, point(x, y))) {
+            if let Some(outline) =
+                font.outline_glyph(id.with_scale_and_position(scale, point(x, y)))
+            {
                 let bounds = outline.px_bounds();
                 outline.draw(|px, py, coverage| {
                     let xx = px as i32 + bounds.min.x as i32;
@@ -137,7 +269,11 @@ pub fn render(lines: &[&str], progress: Option<f32>) -> Result<Vec<u8>, String> 
                         let c = coverage.clamp(0.0, 1.0);
                         let under = *img.get_pixel(xx as u32, yy as u32);
                         let mix = |v: u8| (v as f32 * (1.0 - c) + 255.0 * c).round() as u8;
-                        img.put_pixel(xx as u32, yy as u32, Rgba([mix(under[0]), mix(under[1]), mix(under[2]), 255]));
+                        img.put_pixel(
+                            xx as u32,
+                            yy as u32,
+                            Rgba([mix(under[0]), mix(under[1]), mix(under[2]), 255]),
+                        );
                     }
                 });
             }
@@ -145,24 +281,76 @@ pub fn render(lines: &[&str], progress: Option<f32>) -> Result<Vec<u8>, String> 
         }
     }
     if let Some(value) = progress {
-        for x in 12..132 { for y in 131..138 {
-            img.put_pixel(x, y, if (x - 12) as f32 / 120.0 <= value.clamp(0.0, 1.0) {
-                Rgba([68, 196, 165, 255]) } else { Rgba([54, 62, 75, 255]) });
-        } }
+        for x in 12..132 {
+            for y in 131..138 {
+                img.put_pixel(
+                    x,
+                    y,
+                    if (x - 12) as f32 / 120.0 <= value.clamp(0.0, 1.0) {
+                        Rgba([68, 196, 165, 255])
+                    } else {
+                        Rgba([54, 62, 75, 255])
+                    },
+                );
+            }
+        }
     }
     let mut out = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(img).write_to(&mut out, ImageFormat::Png).map_err(|e| e.to_string())?;
+    DynamicImage::ImageRgba8(img)
+        .write_to(&mut out, ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
     Ok(out.into_inner())
 }
 
-#[cfg(test)] mod tests {
+#[cfg(test)]
+mod tests {
     use super::*;
-    #[test] fn parse_args() { let args = Args::parse(["-port", "1234", "-pluginUUID", "a", "-registerEvent", "registerPlugin", "-info", "{}"].map(str::to_owned)).unwrap(); assert_eq!(args.port, 1234); }
-    #[test] fn parse_event() { let e = Event::parse(r#"{"event":"keyDown","context":"abc","payload":{"settings":{"x":1}}}"#).unwrap(); assert_eq!(e.name,"keyDown"); assert_eq!(e.settings()["x"], 1); }
-    #[test] fn state_messages_have_numeric_state_source_and_context() {
-        assert_eq!(state_message("key", false, StateSource::Confirmed), json!({"event":"setState","context":"key","payload":{"state":0,"novydeckStateSource":"confirmed"}}));
-        assert_eq!(state_message("key", true, StateSource::Local), json!({"event":"setState","context":"key","payload":{"state":1,"novydeckStateSource":"local"}}));
-        assert_eq!(unknown_state_message("key"), json!({"event":"novydeckStateUnknown","context":"key"}));
+    #[test]
+    fn parse_args() {
+        let args = Args::parse(
+            [
+                "-port",
+                "1234",
+                "-pluginUUID",
+                "a",
+                "-registerEvent",
+                "registerPlugin",
+                "-info",
+                "{}",
+            ]
+            .map(str::to_owned),
+        )
+        .unwrap();
+        assert_eq!(args.port, 1234);
     }
-    #[test] fn png_dimensions() { let png = render(&["Hello"],Some(0.5)).unwrap(); assert!(png.len() > 100); let decoded = image::load_from_memory(&png).unwrap(); assert_eq!((decoded.width(),decoded.height()),(144,144)); }
+    #[test]
+    fn parse_event() {
+        let e =
+            Event::parse(r#"{"event":"keyDown","context":"abc","payload":{"settings":{"x":1}}}"#)
+                .unwrap();
+        assert_eq!(e.name, "keyDown");
+        assert_eq!(e.settings()["x"], 1);
+    }
+    #[test]
+    fn state_messages_have_numeric_state_source_and_context() {
+        assert_eq!(
+            state_message("key", false, StateSource::Confirmed),
+            json!({"event":"setState","context":"key","payload":{"state":0,"novydeckStateSource":"confirmed"}})
+        );
+        assert_eq!(
+            state_message("key", true, StateSource::Local),
+            json!({"event":"setState","context":"key","payload":{"state":1,"novydeckStateSource":"local"}})
+        );
+        assert_eq!(
+            unknown_state_message("key"),
+            json!({"event":"novydeckStateUnknown","context":"key"})
+        );
+    }
+    #[test]
+    fn png_dimensions() {
+        let png = render(&["Hello"], Some(0.5)).unwrap();
+        assert!(png.len() > 100);
+        let decoded = image::load_from_memory(&png).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (144, 144));
+    }
 }
