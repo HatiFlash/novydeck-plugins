@@ -2124,15 +2124,18 @@ mod tests {
             &json!({"entity":"light.ceiling","direction":"down","step":100}),
         );
         let now = Instant::now();
-        let off_light = Some(Some(Entity {
+        let off_light = Entity {
             state: "off".into(),
             attributes: json!({
                 "min_color_temp_kelvin": 2200,
                 "max_color_temp_kelvin": 6500,
                 "supported_color_modes": ["color_temp", "rgb"]
             }),
-        }));
-        home.brightness_down_with("ctx", off_light, now).unwrap();
+        };
+        home.monitor
+            .set_test_entity("light.ceiling", off_light.clone());
+        home.brightness_down_with("ctx", Some(Some(off_light)), now)
+            .unwrap();
         let active = home.keys["ctx"].brightness.as_ref().unwrap();
         // Milieu (2200+6500)/2 = 4350 -> arrondi au pas 100 = 4300 -> -100 = 4200 K.
         assert_eq!(active.target, 4200);

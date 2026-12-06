@@ -448,6 +448,13 @@ impl Monitor {
             .expect("thread Home Assistant");
         Self { tx, shared }
     }
+    /// Injecte une entité dans le moniteur inerte pour tester le dispatch sans réseau.
+    #[cfg(test)]
+    pub fn set_test_entity(&self, id: &str, entity: Entity) {
+        let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        shared.status = Status::Connected;
+        shared.entities.insert(id.to_owned(), entity);
+    }
     /// Remplace les réglages (None = désactivé). Aucun accès réseau côté appelant.
     pub fn configure(&self, settings: Option<Settings>) {
         let _ = self.tx.send(settings);
