@@ -28,6 +28,7 @@ const SERVICE: &str = "com.novydeck.homeassistant.service";
 const SENSOR: &str = "com.novydeck.homeassistant.state";
 const AUTO: &str = "com.novydeck.homeassistant.auto";
 const BRIGHTNESS: &str = "com.novydeck.homeassistant.brightness";
+const COLOR_TEMP: &str = "com.novydeck.homeassistant.color_temp";
 const SCENE: &str = "com.novydeck.homeassistant.scene";
 const FOLDER: &str = "com.novydeck.homeassistant.scenes_folder";
 const MAX_FOLDER: usize = 200;
@@ -77,12 +78,16 @@ fn resolve_white_kelvin(settings: &Value, e: &Entity) -> Option<u32> {
 }
 
 /// Plan local monotone : l'horloge est passée par l'appelant, sans état réseau ni thread WS.
-struct Brightness {
+struct HoldEngine {
     entity: String,
     direction: Direction,
-    target: u8,
+    target: u32,
+    min: u32,
+    max: u32,
+    step: u32,
+    temperature: bool,
     color_temp_kelvin: Option<u32>,
-    sent: Option<u8>,
+    sent: Option<u32>,
     in_flight: bool,
     held: bool,
     hold: bool,
@@ -91,7 +96,75 @@ struct Brightness {
     rate_limits: u8,
     steps: usize,
 }
-impl Brightness {
+type Brightness = HoldEngine;
+impl HoldEngine {
+    fn start_temperature(
+        settings: &Value,
+        lookup: Lookup,
+        now: Instant,
+    ) -> Result<Self, &'static str> {
+        let id = settings["entity"].as_str().ok_or("Entité invalide")?;
+        if !id.starts_with("light.") || !entity(id) {
+            return Err("Entité invalide");
+        }
+        let direction = match settings["direction"].as_str().unwrap_or("up") {
+            "up" => Direction::Up,
+            "down" => Direction::Down,
+            _ => return Err("Direction invalide"),
+        };
+        let step = match &settings["step"] {
+            Value::Null => 100,
+            v => v.as_u64().ok_or("Pas invalide")?,
+        };
+        if !(50..=1000).contains(&step) {
+            return Err("Pas invalide");
+        }
+        let e = lookup.flatten().ok_or("État indisponible")?;
+        if matches!(
+            e.state.to_ascii_lowercase().as_str(),
+            "unavailable" | "unknown"
+        ) {
+            return Err("État indisponible");
+        }
+        if e.attributes["supported_color_modes"]
+            .as_array()
+            .is_some_and(|modes| !modes.iter().any(|mode| mode == "color_temp"))
+        {
+            return Err("Température non prise en charge");
+        }
+        let min = positive_kelvin(&settings["min_k"])
+            .or_else(|| positive_kelvin(&e.attributes["min_color_temp_kelvin"]))
+            .unwrap_or(2000);
+        let max = positive_kelvin(&settings["max_k"])
+            .or_else(|| positive_kelvin(&e.attributes["max_color_temp_kelvin"]))
+            .unwrap_or(6500);
+        if min >= max || max > 20000 {
+            return Err("Bornes invalides");
+        }
+        let current = positive_kelvin(&e.attributes["color_temp_kelvin"])
+            .unwrap_or_else(|| ((min + max) / 2 / step as u32) * step as u32)
+            .clamp(min, max);
+        let mut plan = Self {
+            entity: id.to_owned(),
+            direction,
+            target: current,
+            min,
+            max,
+            step: step as u32,
+            temperature: true,
+            color_temp_kelvin: None,
+            sent: None,
+            in_flight: false,
+            held: true,
+            hold: settings["hold"].as_bool() != Some(false),
+            next_step: now + Duration::from_millis(250),
+            next_send: now,
+            rate_limits: 0,
+            steps: 0,
+        };
+        plan.advance(1);
+        Ok(plan)
+    }
     fn start(settings: &Value, lookup: Lookup, now: Instant) -> Result<Self, &'static str> {
         let id = settings["entity"].as_str().ok_or("Entité invalide")?;
         if !id.starts_with("light.") || !entity(id) {
@@ -127,7 +200,11 @@ impl Brightness {
         let mut plan = Self {
             entity: id.to_owned(),
             direction,
-            target: base,
+            target: base as u32,
+            min: 0,
+            max: 100,
+            step: 1,
+            temperature: false,
             color_temp_kelvin,
             sent: None,
             in_flight: false,
@@ -141,17 +218,18 @@ impl Brightness {
         plan.advance(1);
         Ok(plan)
     }
-    fn advance(&mut self, step: u8) {
+    fn advance(&mut self, multiplier: u8) {
+        let step = self.step.saturating_mul(multiplier as u32);
         self.target = match self.direction {
-            Direction::Up => self.target.saturating_add(step).min(100),
-            Direction::Down => self.target.saturating_sub(step),
+            Direction::Up => self.target.saturating_add(step).min(self.max),
+            Direction::Down => self.target.saturating_sub(step).max(self.min),
         };
     }
     fn at_bound(&self) -> bool {
         self.target
             == match self.direction {
-                Direction::Up => 100,
-                Direction::Down => 0,
+                Direction::Up => self.max,
+                Direction::Down => self.min,
             }
     }
     fn tick(&mut self, now: Instant) {
@@ -196,9 +274,15 @@ impl Brightness {
         }
     }
 }
+fn color_temp_call(entity: &str, target: u32) -> (&'static str, Value) {
+    (
+        "/api/services/light/turn_on",
+        json!({"entity_id":entity,"color_temp_kelvin":target}),
+    )
+}
 fn brightness_call(
     entity: &str,
-    target: u8,
+    target: u32,
     color_temp_kelvin: Option<u32>,
 ) -> (&'static str, Value) {
     if target == 0 {
@@ -1059,6 +1143,64 @@ impl Home {
             if key.action == AUTO {
                 return Ok(());
             }
+            if key.action == COLOR_TEMP {
+                let id = key.settings["entity"].as_str().unwrap_or("");
+                let live = self.monitor.lookup(id).flatten();
+                let min = key
+                    .brightness
+                    .as_ref()
+                    .map(|p| p.min)
+                    .or_else(|| {
+                        live.as_ref()
+                            .and_then(|e| positive_kelvin(&e.attributes["min_color_temp_kelvin"]))
+                    })
+                    .unwrap_or(2000);
+                let max = key
+                    .brightness
+                    .as_ref()
+                    .map(|p| p.max)
+                    .or_else(|| {
+                        live.as_ref()
+                            .and_then(|e| positive_kelvin(&e.attributes["max_color_temp_kelvin"]))
+                    })
+                    .unwrap_or(6500);
+                let current = key.brightness.as_ref().map(|p| p.target).or_else(|| {
+                    live.as_ref()
+                        .and_then(|e| positive_kelvin(&e.attributes["color_temp_kelvin"]))
+                });
+                let label = if key.settings["direction"] == "down" {
+                    "Temp −"
+                } else {
+                    "Temp +"
+                };
+                let value = current.map(|k| format!("{k} K")).unwrap_or_else(|| {
+                    if live.as_ref().is_some_and(|e| e.state == "off") {
+                        "Éteint".into()
+                    } else {
+                        "Mode RGB".into()
+                    }
+                });
+                let progress = current.and_then(|k| {
+                    (max > min).then_some(
+                        (k.saturating_sub(min) as f32 / (max - min) as f32).clamp(0.0, 1.0),
+                    )
+                });
+                let accent = current.map(|k| {
+                    if k < 3500 {
+                        [255, 170, 75]
+                    } else if k < 5500 {
+                        [245, 239, 210]
+                    } else {
+                        [140, 190, 255]
+                    }
+                });
+                sdk.title(ctx, &value)?;
+                sdk.image(
+                    ctx,
+                    &novydeck_sdk::render_tinted(&[label, &value], progress, accent)?,
+                )?;
+                return Ok(());
+            }
             let title = if key.label.is_empty() {
                 "Home Assistant"
             } else {
@@ -1180,6 +1322,13 @@ impl Home {
                     .unwrap_or_else(|| "Luminosité inconnue".into()),
                 _ => state_label(&e),
             },
+            Some(Some(e)) if key.action == COLOR_TEMP => match e.state.as_str() {
+                "off" => "Éteint".into(),
+                "on" => positive_kelvin(&e.attributes["color_temp_kelvin"])
+                    .map(|k| format!("{k} K"))
+                    .unwrap_or_else(|| "Mode RGB".into()),
+                _ => state_label(&e),
+            },
             Some(Some(e)) => state_label(&e),
             Some(None) => "Introuvable".into(),
             None => match self.monitor.status() {
@@ -1267,7 +1416,12 @@ impl Home {
             plan.in_flight = true;
             Some((
                 ctx.clone(),
-                (plan.entity.clone(), plan.target, plan.color_temp_kelvin),
+                (
+                    plan.entity.clone(),
+                    plan.target,
+                    plan.color_temp_kelvin,
+                    plan.temperature,
+                ),
             ))
         }) else {
             return;
@@ -1281,7 +1435,11 @@ impl Home {
         thread::spawn(move || {
             let result = (|| {
                 let secret = vault.load()?.ok_or("Non connecté")?;
-                let (path, body) = brightness_call(&plan.0, plan.1, plan.2);
+                let (path, body) = if plan.3 {
+                    color_temp_call(&plan.0, plan.1)
+                } else {
+                    brightness_call(&plan.0, plan.1, plan.2)
+                };
                 request(&config, &secret, path, body)
             })();
             let _ = sender.send(BrightReply {
@@ -1323,7 +1481,7 @@ impl Home {
     fn brightness_down(&mut self, ctx: &str, now: Instant) -> Result<(), &'static str> {
         let lookup = {
             let key = self.keys.get(ctx).ok_or("Touche absente")?;
-            if key.action != BRIGHTNESS {
+            if key.action != BRIGHTNESS && key.action != COLOR_TEMP {
                 return Err("Action invalide");
             }
             let id = key.settings["entity"].as_str().unwrap_or("");
@@ -1338,17 +1496,25 @@ impl Home {
         now: Instant,
     ) -> Result<(), &'static str> {
         let key = self.keys.get_mut(ctx).ok_or("Touche absente")?;
-        if key.action != BRIGHTNESS {
+        if key.action != BRIGHTNESS && key.action != COLOR_TEMP {
             return Err("Action invalide");
         }
         if key.brightness.as_ref().is_some_and(|p| p.held) {
             return Ok(());
         }
-        let fresh = Brightness::start(&key.settings, lookup, now)?;
+        let fresh = if key.action == COLOR_TEMP {
+            HoldEngine::start_temperature(&key.settings, lookup, now)?
+        } else {
+            HoldEngine::start(&key.settings, lookup, now)?
+        };
         if let Some(plan) = key.brightness.as_mut().filter(|p| p.entity == fresh.entity) {
             // Re-appui rapide pendant qu'un appel précédent est encore en vol :
             // on repart de la cible locale (monotone) sans lancer de seconde requête concurrente.
             plan.direction = fresh.direction;
+            plan.min = fresh.min;
+            plan.max = fresh.max;
+            plan.step = fresh.step;
+            plan.temperature = fresh.temperature;
             plan.color_temp_kelvin = fresh.color_temp_kelvin;
             plan.hold = fresh.hold;
             plan.held = true;
@@ -1365,7 +1531,11 @@ impl Home {
         self.keys.remove(ctx); // abandonne aussi la cible coalescée ; l'appel déjà lancé peut terminer.
     }
     fn brightness_up(&mut self, ctx: &str) {
-        if let Some(key) = self.keys.get_mut(ctx).filter(|k| k.action == BRIGHTNESS) {
+        if let Some(key) = self
+            .keys
+            .get_mut(ctx)
+            .filter(|k| k.action == BRIGHTNESS || k.action == COLOR_TEMP)
+        {
             if let Some(plan) = key.brightness.as_mut() {
                 if !plan.release(Instant::now()) {
                     key.brightness = None;
@@ -1480,7 +1650,11 @@ impl Home {
         self.dispatch_folder_select(ctx, path, body)
     }
     fn insert_key(&mut self, ctx: &str, action: &str, raw: &Value) {
-        let settings = if action == BRIGHTNESS || action == SCENE || action == FOLDER {
+        let settings = if action == BRIGHTNESS
+            || action == COLOR_TEMP
+            || action == SCENE
+            || action == FOLDER
+        {
             raw.clone()
         } else {
             safe_settings(raw)
@@ -1520,6 +1694,7 @@ impl Plugin for Home {
                         return Ok(());
                     }
                     let settings = if key.action == BRIGHTNESS
+                        || key.action == COLOR_TEMP
                         || key.action == SCENE
                         || key.action == FOLDER
                     {
@@ -1530,7 +1705,9 @@ impl Plugin for Home {
                     if key.action == FOLDER && key.settings != settings {
                         key.folder = None;
                     }
-                    if key.action == BRIGHTNESS && key.settings != settings {
+                    if (key.action == BRIGHTNESS || key.action == COLOR_TEMP)
+                        && key.settings != settings
+                    {
                         key.brightness = None;
                     }
                     if key.action == AUTO && key.settings != settings {
@@ -1631,7 +1808,8 @@ impl Plugin for Home {
             }
             "keyDown"
                 if self.keys.get(&ctx).is_some_and(|k| {
-                    k.action == BRIGHTNESS && (event.action.is_empty() || event.action == k.action)
+                    (k.action == BRIGHTNESS || k.action == COLOR_TEMP)
+                        && (event.action.is_empty() || event.action == k.action)
                 }) =>
             {
                 if let Err(message) = self.brightness_down(&ctx, Instant::now()) {
@@ -1640,6 +1818,8 @@ impl Plugin for Home {
                     }
                     self.draw(&ctx, sdk)?;
                     sdk.alert(&ctx)?;
+                } else if self.keys.get(&ctx).is_some_and(|k| k.action == COLOR_TEMP) {
+                    self.draw(&ctx, sdk)?;
                 }
             }
             "keyUp" => {
@@ -1648,7 +1828,7 @@ impl Plugin for Home {
                         return Ok(());
                     }
                     match key.action.as_str() {
-                        BRIGHTNESS => self.brightness_up(&ctx),
+                        BRIGHTNESS | COLOR_TEMP => self.brightness_up(&ctx),
                         TOGGLE => self.schedule(&ctx, Job::Toggle, None),
                         SERVICE => self.schedule(&ctx, Job::Service, None),
                         SCENE => self.schedule(&ctx, Job::Scene, None),
@@ -1697,10 +1877,18 @@ impl Plugin for Home {
         // Connexion en direct : au plus un passage toutes les 200 ms (cadence de l'hôte).
         let now = Instant::now();
         self.last_tick = now;
-        for key in self.keys.values_mut() {
+        let mut changed_temperature = Vec::new();
+        for (ctx, key) in self.keys.iter_mut() {
             if let Some(plan) = key.brightness.as_mut() {
+                let before = plan.target;
                 plan.tick(now);
+                if key.action == COLOR_TEMP && plan.target != before {
+                    changed_temperature.push(ctx.clone());
+                }
             }
+        }
+        for ctx in changed_temperature {
+            self.draw(&ctx, sdk)?;
         }
         self.brightness_dispatch();
         let contexts: Vec<String> = self.keys.keys().cloned().collect();
@@ -1765,6 +1953,201 @@ mod tests {
             state: state.into(),
             attributes: json!({"unit_of_measurement":"°C", "friendly_name":"Salon"}),
         }
+    }
+    #[test]
+    fn color_temp_dynamic_bounds_and_exact_rest_payload() {
+        let e = Entity {
+            state: "on".into(),
+            attributes: json!({
+                "color_mode":"rgb", "color_temp_kelvin":null,
+                "min_color_temp_kelvin":2000,"max_color_temp_kelvin":9000,
+                "supported_color_modes":["rgb","color_temp"]
+            }),
+        };
+        let now = Instant::now();
+        let plan = HoldEngine::start_temperature(
+            &json!({"entity":"light.h60a1","direction":"up","step":200}),
+            Some(Some(e)),
+            now,
+        )
+        .unwrap();
+        assert_eq!((plan.min, plan.max, plan.target), (2000, 9000, 5600));
+        assert_eq!(
+            color_temp_call("light.h60a1", plan.target),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.h60a1","color_temp_kelvin":5600})
+            )
+        );
+    }
+    #[test]
+    fn color_temp_tap_bounds_and_validation() {
+        let now = Instant::now();
+        let ct_light = |kelvin: Value, min: u32, max: u32| Entity {
+            state: "on".into(),
+            attributes: json!({
+                "color_mode": "color_temp",
+                "color_temp_kelvin": kelvin,
+                "min_color_temp_kelvin": min,
+                "max_color_temp_kelvin": max,
+                "supported_color_modes": ["color_temp", "rgb"]
+            }),
+        };
+        // Défaut step = 100 K, tap +100 et -100.
+        let up = HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"up"}),
+            Some(Some(ct_light(json!(4000), 2200, 6500))),
+            now,
+        )
+        .unwrap();
+        assert_eq!(
+            (up.step, up.target, up.min, up.max),
+            (100, 4100, 2200, 6500)
+        );
+        let down = HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"down","step":250}),
+            Some(Some(ct_light(json!(2300), 2200, 6500))),
+            now,
+        )
+        .unwrap();
+        assert_eq!(down.target, 2200);
+        assert!(down.at_bound());
+        // Borne haute et fallback 2000..=6500 sans attributs min/max.
+        let fallback = HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"up","step":500}),
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({"color_temp_kelvin": 6300}),
+            })),
+            now,
+        )
+        .unwrap();
+        assert_eq!(
+            (fallback.min, fallback.max, fallback.target),
+            (2000, 6500, 6500)
+        );
+        // Rejets : domaine invalide, pas invalide, lumière sans color_temp, indisponible.
+        assert!(HoldEngine::start_temperature(
+            &json!({"entity":"switch.a","direction":"up"}),
+            Some(Some(ct_light(json!(4000), 2200, 6500))),
+            now
+        )
+        .is_err());
+        assert!(HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"up","step":49}),
+            Some(Some(ct_light(json!(4000), 2200, 6500))),
+            now
+        )
+        .is_err());
+        assert!(HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"up","step":"abc"}),
+            Some(Some(ct_light(json!(4000), 2200, 6500))),
+            now
+        )
+        .is_err());
+        assert!(HoldEngine::start_temperature(
+            &json!({"entity":"light.rgb","direction":"up"}),
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({"supported_color_modes":["rgb"]})
+            })),
+            now
+        )
+        .is_err());
+        assert!(HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"up"}),
+            Some(Some(Entity {
+                state: "unavailable".into(),
+                attributes: json!({})
+            })),
+            now
+        )
+        .is_err());
+    }
+    #[test]
+    fn color_temp_hold_acceleration_hold_disabled_and_release() {
+        let now = Instant::now();
+        let e = || {
+            Some(Some(Entity {
+                state: "on".into(),
+                attributes: json!({
+                    "color_temp_kelvin": 3000,
+                    "min_color_temp_kelvin": 2000,
+                    "max_color_temp_kelvin": 6500,
+                    "supported_color_modes": ["color_temp"]
+                }),
+            }))
+        };
+        // Maintien accéléré : +100 au keyDown, puis +100 (250ms), +200 (450ms), +400 (650ms), +800 (850ms).
+        let mut plan = HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"up","step":100}),
+            e(),
+            now,
+        )
+        .unwrap();
+        assert_eq!(plan.target, 3100);
+        plan.tick(now + Duration::from_millis(200));
+        assert_eq!(plan.target, 3100);
+        plan.tick(now + Duration::from_millis(250));
+        assert_eq!(plan.target, 3200);
+        plan.tick(now + Duration::from_millis(450));
+        assert_eq!(plan.target, 3400);
+        plan.tick(now + Duration::from_millis(650));
+        assert_eq!(plan.target, 3800);
+        plan.tick(now + Duration::from_millis(850));
+        assert_eq!(plan.target, 4600);
+        // Relâchement avec cible non encore envoyée : reste actif pour flush final.
+        plan.sent = Some(3800);
+        assert!(plan.release(now + Duration::from_millis(900)));
+        assert!(!plan.held);
+        assert!(plan.can_send(now + Duration::from_millis(900)));
+        // Une fois envoyé et acquitté, relâchement ferme la session.
+        plan.sent = Some(4600);
+        assert!(!plan.release(now + Duration::from_millis(950)));
+        // Maintien désactivé (hold: false) : tick() n'avance pas.
+        let mut no_hold = HoldEngine::start_temperature(
+            &json!({"entity":"light.ceiling","direction":"up","step":100,"hold":false}),
+            e(),
+            now,
+        )
+        .unwrap();
+        assert_eq!(no_hold.target, 3100);
+        no_hold.tick(now + Duration::from_millis(500));
+        assert_eq!(no_hold.target, 3100);
+    }
+    #[test]
+    fn color_temp_implicit_white_from_off_and_key_lifecycle() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            COLOR_TEMP,
+            &json!({"entity":"light.ceiling","direction":"down","step":100}),
+        );
+        let now = Instant::now();
+        let off_light = Some(Some(Entity {
+            state: "off".into(),
+            attributes: json!({
+                "min_color_temp_kelvin": 2200,
+                "max_color_temp_kelvin": 6500,
+                "supported_color_modes": ["color_temp", "rgb"]
+            }),
+        }));
+        home.brightness_down_with("ctx", off_light, now).unwrap();
+        let active = home.keys["ctx"].brightness.as_ref().unwrap();
+        // Milieu (2200+6500)/2 = 4350 -> arrondi au pas 100 = 4300 -> -100 = 4200 K.
+        assert_eq!(active.target, 4200);
+        assert!(active.temperature);
+        assert_eq!(
+            color_temp_call("light.ceiling", active.target),
+            (
+                "/api/services/light/turn_on",
+                json!({"entity_id":"light.ceiling","color_temp_kelvin":4200})
+            )
+        );
+        home.brightness_up("ctx");
+        assert!(home.keys["ctx"].brightness.as_ref().is_none_or(|p| !p.held));
+        home.brightness_disappear("ctx");
+        assert!(!home.keys.contains_key("ctx"));
     }
     #[test]
     fn folder_payload_preserves_labels_ids_and_caps_items() {
