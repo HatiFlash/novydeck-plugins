@@ -170,6 +170,7 @@
     state: 'com.novydeck.homeassistant.state',
     service: 'com.novydeck.homeassistant.service',
     brightness: 'com.novydeck.homeassistant.brightness',
+    color_temp: 'com.novydeck.homeassistant.color_temp',
     scene: 'com.novydeck.homeassistant.scene',
     scenes_folder: 'com.novydeck.homeassistant.scenes_folder',
   };
@@ -178,23 +179,27 @@
       : action === ACTIONS.toggle ? 'toggle'
       : action === ACTIONS.state ? 'state'
       : action === ACTIONS.brightness ? 'brightness'
+      : action === ACTIONS.color_temp ? 'color_temp'
       : action === ACTIONS.scene ? 'scene'
       : action === ACTIONS.scenes_folder ? 'scenes_folder'
       : 'service';
     const isScene = kind === 'scene' || kind === 'scenes_folder';
     const isBrightness = kind === 'brightness';
-    const isDedicated = isScene || isBrightness;
+    const isColorTemp = kind === 'color_temp';
+    const isDedicated = isScene || isBrightness || isColorTemp;
     return {
       kind,
       autoCard: kind === 'auto',
       serviceCard: kind !== 'auto' && !isDedicated,
       brightnessCard: isBrightness,
+      colorTempCard: isColorTemp,
       sceneCard: isScene,
       entitiesCard: !isDedicated,
       target: kind !== 'auto' && !isDedicated,
       title: kind === 'toggle' ? 'toggleTitle'
         : kind === 'state' ? 'stateTitle'
         : kind === 'brightness' ? 'brightnessTitle'
+        : kind === 'color_temp' ? 'tempTitle'
         : kind === 'scene' ? 'sceneTitle'
         : kind === 'scenes_folder' ? 'scenesFolderTitle'
         : 'serviceTitle',
@@ -274,6 +279,34 @@
         if (!Number.isInteger(n) || n < 1000 || n > 20000) return null;
         out.kelvin = n;
       }
+    }
+    return out;
+  }
+  const COLOR_TEMP_DEFAULT_STEP = 100;
+  const COLOR_TEMP_MIN_STEP = 50;
+  const COLOR_TEMP_MAX_STEP = 1000;
+  function buildColorTempSettings(prev, entity, direction, step, hold) {
+    const id = typeof entity === 'string' ? entity.trim() : '';
+    if (!/^light\.[a-z0-9_]+$/.test(id)) return null;
+    const dir = direction === 'down' ? 'down' : direction === 'up' ? 'up' : null;
+    if (!dir) return null;
+    const rawStep = step === undefined
+      ? (prev && typeof prev === 'object' ? prev.step : COLOR_TEMP_DEFAULT_STEP)
+      : step;
+    let resolvedStep = COLOR_TEMP_DEFAULT_STEP;
+    if (rawStep !== undefined && rawStep !== null && String(rawStep).trim() !== '') {
+      const n = Number(rawStep);
+      if (!Number.isInteger(n) || n < COLOR_TEMP_MIN_STEP || n > COLOR_TEMP_MAX_STEP) return null;
+      resolvedStep = n;
+    }
+    const out = { entity: id, direction: dir, step: resolvedStep };
+    const resolvedHold = hold === undefined
+      ? !(prev && typeof prev === 'object' && prev.hold === false)
+      : Boolean(hold);
+    if (resolvedHold === false) out.hold = false;
+    if (prev && typeof prev === 'object') {
+      if (typeof prev.min_k === 'number' && Number.isInteger(prev.min_k) && prev.min_k > 0) out.min_k = prev.min_k;
+      if (typeof prev.max_k === 'number' && Number.isInteger(prev.max_k) && prev.max_k > 0) out.max_k = prev.max_k;
     }
     return out;
   }
@@ -439,9 +472,9 @@
   }
 
   const api = {
-    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
+    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, COLOR_TEMP_DEFAULT_STEP, COLOR_TEMP_MIN_STEP, COLOR_TEMP_MAX_STEP, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
     domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
-    brightnessPercent, lightColorTempInfo, buildBrightnessSettings,
+    brightnessPercent, lightColorTempInfo, buildBrightnessSettings, buildColorTempSettings,
     isEntityAvailable, listScenesByPrefix, resolveSceneSource, buildSceneCommand, paginateItems,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
