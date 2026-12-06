@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.3.1
+- Brightness hold: first press ramps after 250 ms even while the initial POST is pending; coalesces the latest target with one request in flight and sends it immediately after a successful response; retries HTTP 429 or transient HA 5xx at most three times with bounded 1 s then 2 s backoff, abandoned on release / Luminosité maintenue : rampe dès le premier appui après 250 ms même si le premier POST est en attente ; dernière consigne coalescée, une seule requête en vol, nouvel envoi immédiat après succès ; trois reprises maximum après HTTP 429 ou erreur temporaire HA 5xx avec attente bornée de 1 s puis 2 s, abandonnée au relâchement.
 - Brightness +/-: optional **White (temperature)** color mode (`mode: "white"`, optional `kelvin`, default 4000 K) so brightness adjustments target white LEDs (`color_temp_kelvin`, clamped to entity min/max, keeping current kelvin if already in `color_temp`) instead of staying in RGB; existing keys default to `keep` with no automatic rewrite. Lights without `color_temp` support send no kelvin and show a warning in the inspector / Luminosité +/- : option **Mode de couleur : Blanc (température)** (`mode: "white"`, `kelvin` optionnel, 4000 K par défaut) pour régler les LED blanches (`color_temp_kelvin`, borné aux limites de l'entité, conservant la température courante si déjà en `color_temp`) au lieu de rester en RVB ; les touches existantes restent en mode `keep` sans réécriture. Si la lumière ne gère pas `color_temp`, aucun kelvin n'est envoyé et l'inspecteur l'indique.
 
 ## 1.3.0
