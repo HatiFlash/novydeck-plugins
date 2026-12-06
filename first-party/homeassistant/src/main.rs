@@ -751,6 +751,27 @@ fn identifier(s: &str) -> bool {
 fn entity(s: &str) -> bool {
     rule::valid_entity_id(s)
 }
+fn is_segment_entity(id: &str, name: &str) -> bool {
+    if id.to_ascii_lowercase().contains("_segment_") {
+        return true;
+    }
+    let lower = name.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some(pos) = rest.find("segment") {
+        let before_ok = pos == 0 || !rest.as_bytes()[pos - 1].is_ascii_alphanumeric();
+        let after = &rest[pos + "segment".len()..];
+        if before_ok {
+            let trimmed = after.trim_start_matches(|c: char| c.is_ascii_whitespace());
+            if trimmed.len() < after.len()
+                && trimmed.bytes().next().is_some_and(|b| b.is_ascii_digit())
+            {
+                return true;
+            }
+        }
+        rest = after;
+    }
+    false
+}
 fn endpoint(base: &str, path: &str) -> Result<Url, &'static str> {
     let mut url = Url::parse(base.trim()).map_err(|_| "URL invalide")?;
     if !matches!(url.scheme(), "http" | "https")
@@ -1663,16 +1684,20 @@ impl Home {
         if code != "connected" {
             return json!({"op":"list", "type":"list", "status":"error", "code":code, "message":status_message(code, &status), "entities":[]});
         }
+        let device_ids = self.monitor.device_ids();
         let entities: Vec<Value> = self
             .monitor
             .entity_list()
             .into_iter()
-            .filter(|(id, _)| entity(id))
+            .filter(|(id, e)| entity(id) && !is_segment_entity(id, e.friendly_name().unwrap_or("")))
             .take(MAX_LIST)
             .map(|(id, e)| {
                 let name = e.friendly_name().filter(|n| !n.is_empty()).unwrap_or(&id).to_owned();
                 let domain = id.split('.').next().unwrap_or("").to_owned();
                 let mut item = json!({"id":id, "name":name, "domain":domain, "state":e.state.chars().take(64).collect::<String>(), "unit":e.unit()});
+                if let Some(di) = device_ids.get(&id) {
+                    item["device_id"] = json!(di);
+                }
                 for (k, v) in preset_hints(&domain, &e) {
                     item[k] = v;
                 }
@@ -4425,6 +4450,41 @@ mod tests {
             status_code(&cfg, true, false, false, &Status::Connected),
             "connected"
         );
+    }
+    #[test]
+    fn segments_hidden_and_registry_device_ids_exposed_in_list() {
+        assert!(is_segment_entity("light.neon_segment_11", "Neon"));
+        assert!(is_segment_entity("light.neon", "Neon Segment 12"));
+        assert!(!is_segment_entity("light.neon", "Segmented light"));
+        let monitor = Monitor::inert();
+        for (id, name) in [
+            ("light.neon", "Neon"),
+            ("select.neon_scene", "Scene selector"),
+            ("light.neon_segment_11", "Neon Segment 11"),
+            ("light.other_piece", "Segment 12"),
+        ] {
+            monitor.set_test_entity(
+                id,
+                Entity {
+                    state: "on".into(),
+                    attributes: json!({"friendly_name":name}),
+                },
+            );
+        }
+        monitor.set_test_device_id("light.neon", "device-neon");
+        monitor.set_test_device_id("select.neon_scene", "device-neon");
+        let mut home = Home::with(
+            cfg("http://ha:8123"),
+            monitor,
+            Arc::new(MemVault::default()),
+        );
+        home.has_token = true;
+        let payload = home.list_payload();
+        assert_eq!(payload["status"], "ok");
+        let entities = payload["entities"].as_array().unwrap();
+        assert_eq!(entities.len(), 2);
+        assert_eq!(entities[0]["device_id"], "device-neon");
+        assert_eq!(entities[1]["device_id"], "device-neon");
     }
     #[test]
     fn disconnected_list_is_an_explained_error_and_never_has_a_token() {

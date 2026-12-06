@@ -161,6 +161,32 @@ test('inspecteur scènes (Playwright DOM headless)', { skip: !pw }, async (t) =>
 
   if (SHOTS_DIR) fs.mkdirSync(SHOTS_DIR, { recursive: true });
 
+  await t.test('lumière : scènes fusionnées, cible par option, segments masqués et seul choix actif', async () => {
+    const entities = [
+      { id: 'light.neon', name: 'Néon', domain: 'light', state: 'on', device_id: 'dev-neon', effect_list: ['Scene', 'Music'] },
+      { id: 'select.neon_scene', name: 'Scènes néon', domain: 'select', state: 'unknown', device_id: 'dev-neon', options: ['Scene', 'Iceland blue', 'Glacier express'] },
+      { id: 'input_select.mode_neon', name: 'Mode néon', domain: 'input_select', state: 'Scene', options: ['Fixe', 'Scene', 'Iceland blue', 'Glacier express'] },
+      { id: 'light.other', name: 'Autre', domain: 'light', state: 'on', effect_list: ['Rainbow'] },
+      { id: 'light.neon_segment_11', name: 'Néon Segment 11', domain: 'light', state: 'on' },
+      { id: 'light.other_piece', name: 'Segment 12', domain: 'light', state: 'on' },
+    ];
+    const { context, page, getSetSettings } = await openInspector(browser, {
+      action: 'com.novydeck.homeassistant.scene', entities,
+    });
+    try {
+      assert.deepEqual(await page.locator('#sceneResults .result').evaluateAll(els => els.map(e => e.dataset.id)), ['light.neon', 'light.other']);
+      await page.locator('#sceneResults .result[data-id="light.neon"]').click();
+      assert.deepEqual(await page.locator('#sceneChoice option').evaluateAll(els => els.map(e => e.value).filter(Boolean)),
+        ['Fixe', 'Scene', 'Iceland blue', 'Glacier express', 'Music']);
+      assert.equal(await page.locator('#sceneResults .result.on').count(), 1);
+      assert.equal(await page.locator('#sceneResults .result[data-id="light.other"]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+      await page.selectOption('#sceneChoice', 'Iceland blue');
+      assert.deepEqual((await getSetSettings()).at(-1), { kind: 'select_option', entity: 'input_select.mode_neon', option: 'Iceland blue' });
+      await page.selectOption('#sceneChoice', 'Music');
+      assert.deepEqual((await getSetSettings()).at(-1), { kind: 'light_effect', entity: 'light.neon', effect: 'Music' });
+    } finally { await context.close(); }
+  });
+
   await t.test('scene : trois sources (effets lumière, sélecteur, scène HA), filtre nom+id, accents préservés', async () => {
     const { context, page, getSetSettings } = await openInspector(browser, {
       action: 'com.novydeck.homeassistant.scene',
