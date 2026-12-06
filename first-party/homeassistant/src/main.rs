@@ -143,7 +143,9 @@ impl HoldEngine {
         if min >= max || max > 20000 {
             return Err("Bornes invalides");
         }
-        let current = positive_kelvin(&e.attributes["color_temp_kelvin"])
+        let current = (e.state == "on" && e.attributes["color_mode"] == "color_temp")
+            .then(|| positive_kelvin(&e.attributes["color_temp_kelvin"]))
+            .flatten()
             .unwrap_or_else(|| ((min + max) / 2 / step as u32) * step as u32)
             .clamp(min, max);
         let mut plan = Self {
@@ -642,6 +644,14 @@ fn cycle_call(
     }
 }
 impl CycleState {
+    fn from_settings(settings: &Value) -> Self {
+        let mut state = Self::default();
+        state.last_item = settings["last_choice"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.chars().count() <= 128)
+            .map(str::to_owned);
+        state
+    }
     fn press(
         &mut self,
         settings: &Value,
@@ -662,7 +672,13 @@ impl CycleState {
                     .as_ref()
                     .and_then(|v| resolved.items.iter().position(|it| &it.value == v))
             })
-            .or_else(|| self.last_index.filter(|&i| i < len));
+            .or_else(|| {
+                self.last_item
+                    .is_none()
+                    .then_some(self.last_index)
+                    .flatten()
+                    .filter(|&i| i < len)
+            });
         let current = if self.in_flight || self.pending.is_some() {
             local_idx.or(resolved.live_index)
         } else {
@@ -939,10 +955,11 @@ fn scene_call(
         _ => return Err("Source invalide"),
     };
     let live = lookup(id).flatten().ok_or("État indisponible")?;
-    if matches!(
-        live.state.to_ascii_lowercase().as_str(),
-        "unavailable" | "unknown"
-    ) {
+    if live.state.eq_ignore_ascii_case("unavailable")
+        || (live.state.eq_ignore_ascii_case("unknown")
+            && !id.starts_with("select.")
+            && !id.starts_with("input_select."))
+    {
         return Err("État indisponible");
     }
     let mut body = json!({"entity_id": id});
@@ -1084,10 +1101,9 @@ fn folder_choices(
                 return Err("Source invalide");
             }
             let live = lookup(id).flatten().ok_or("Source indisponible")?;
-            if matches!(
-                live.state.to_ascii_lowercase().as_str(),
-                "unknown" | "unavailable"
-            ) {
+            if live.state.eq_ignore_ascii_case("unavailable")
+                || (is_light && live.state.eq_ignore_ascii_case("unknown"))
+            {
                 return Err("Source indisponible");
             }
             let current_active = if is_light {
@@ -2202,7 +2218,7 @@ impl Home {
         self.cycle_dispatch();
         Ok(())
     }
-    fn cycle_press(&mut self, ctx: &str) -> Result<(), &'static str> {
+    fn cycle_press(&mut self, ctx: &str, sdk: &mut Client) -> Result<(), &'static str> {
         if !matches!(self.monitor.status(), Status::Connected) || !self.has_token || self.mismatch {
             return Err("Home Assistant hors ligne");
         }
@@ -2224,6 +2240,11 @@ impl Home {
             .unwrap_or(0);
         let seed = nanos.wrapping_add(cycle.seed_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let target = cycle.press(&settings, &lookup, &all, seed)?;
+        let mut persisted = settings;
+        persisted["last_choice"] = json!(target.item);
+        sdk.send(json!({"event":"setSettings", "context":ctx, "payload":persisted}))
+            .map_err(|_| "Impossible d'enregistrer le dernier choix")?;
+        key.settings = persisted;
         key.label = target.label;
         self.cycle_dispatch();
         Ok(())
@@ -2344,7 +2365,7 @@ impl Home {
             safe_settings(raw)
         };
         let auto = (action == AUTO).then(|| Auto::new(&settings));
-        let cycle = (action == CYCLE).then(CycleState::default);
+        let cycle = (action == CYCLE).then(|| CycleState::from_settings(&settings));
         self.keys.insert(
             ctx.to_owned(),
             Key {
@@ -2398,8 +2419,14 @@ impl Plugin for Home {
                         key.brightness = None;
                     }
                     if key.action == CYCLE && key.settings != settings {
-                        key.cycle = Some(CycleState::default());
-                        key.label.clear();
+                        let mut previous = key.settings.clone();
+                        let mut incoming = settings.clone();
+                        previous.as_object_mut().map(|m| m.remove("last_choice"));
+                        incoming.as_object_mut().map(|m| m.remove("last_choice"));
+                        if previous != incoming {
+                            key.cycle = Some(CycleState::from_settings(&settings));
+                            key.label.clear();
+                        }
                     }
                     if key.action == AUTO && key.settings != settings {
                         let mut auto = Auto::new(&settings);
@@ -2521,7 +2548,7 @@ impl Plugin for Home {
                     match key.action.as_str() {
                         BRIGHTNESS | COLOR_TEMP => self.brightness_up(&ctx),
                         CYCLE => {
-                            if let Err(message) = self.cycle_press(&ctx) {
+                            if let Err(message) = self.cycle_press(&ctx, sdk) {
                                 if let Some(key) = self.keys.get_mut(&ctx) {
                                     key.label = message.to_owned();
                                 }
@@ -2685,6 +2712,26 @@ mod tests {
         );
     }
     #[test]
+    fn color_temp_ignores_residual_kelvin_outside_color_temp_mode() {
+        for (state, mode) in [("on", "rgb"), ("off", "color_temp")] {
+            let light = Entity {
+                state: state.into(),
+                attributes: json!({
+                    "color_mode": mode, "color_temp_kelvin": 8000,
+                    "min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 9000,
+                    "supported_color_modes": ["rgb", "color_temp"]
+                }),
+            };
+            let plan = HoldEngine::start_temperature(
+                &json!({"entity":"light.ceiling","direction":"up","step":200}),
+                Some(Some(light)),
+                Instant::now(),
+            )
+            .unwrap();
+            assert_eq!(plan.target, 5600, "state={state} mode={mode}");
+        }
+    }
+    #[test]
     fn color_temp_tap_bounds_and_validation() {
         let now = Instant::now();
         let ct_light = |kelvin: Value, min: u32, max: u32| Entity {
@@ -2721,7 +2768,7 @@ mod tests {
             &json!({"entity":"light.ceiling","direction":"up","step":500}),
             Some(Some(Entity {
                 state: "on".into(),
-                attributes: json!({"color_temp_kelvin": 6300}),
+                attributes: json!({"color_mode":"color_temp", "color_temp_kelvin": 6300}),
             })),
             now,
         )
@@ -2775,6 +2822,7 @@ mod tests {
             Some(Some(Entity {
                 state: "on".into(),
                 attributes: json!({
+                    "color_mode": "color_temp",
                     "color_temp_kelvin": 3000,
                     "min_color_temp_kelvin": 2000,
                     "max_color_temp_kelvin": 6500,
@@ -4645,6 +4693,45 @@ mod tests {
     }
 
     #[test]
+    fn cycle_restores_last_value_across_restart_and_ignores_disappeared_choice() {
+        let settings = json!({"source":"select", "entity":"select.neon_scene", "mode":"next",
+            "last_choice":"B"});
+        let live = |options: Value| {
+            Some(Some(Entity {
+                state: "unknown".into(),
+                attributes: json!({"options":options}),
+            }))
+        };
+        let mut restarted = CycleState::from_settings(&settings);
+        assert_eq!(
+            restarted
+                .press(&settings, &|_| live(json!(["A", "B", "C"])), &[], 0)
+                .unwrap()
+                .item,
+            "C"
+        );
+        let mut missing = CycleState::from_settings(&settings);
+        assert_eq!(
+            missing
+                .press(&settings, &|_| live(json!(["A", "C"])), &[], 0)
+                .unwrap()
+                .item,
+            "A"
+        );
+        let mut known = CycleState::from_settings(&settings);
+        let actual = Entity {
+            state: "A".into(),
+            attributes: json!({"options":["A", "B", "C"]}),
+        };
+        assert_eq!(
+            known
+                .press(&settings, &|_| Some(Some(actual.clone())), &[], 0)
+                .unwrap()
+                .item,
+            "B"
+        );
+    }
+    #[test]
     fn cycle_empty_list_errors_and_disappeared_items_skipped() {
         let select_live = Entity {
             state: "A".into(),
@@ -4820,6 +4907,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn folder_unknown_select_exposes_options_without_active_and_rejects_unavailable() {
+        let settings = json!({"kind":"select_option", "entity":"select.neon_scene"});
+        let source = |state: &str, options: Value| {
+            Some(Some(Entity {
+                state: state.into(),
+                attributes: json!({"options":options}),
+            }))
+        };
+        let choices =
+            folder_choices(&settings, &|_| source("unknown", json!(["A", "B"])), &[]).unwrap();
+        assert_eq!(choices.len(), 2);
+        assert!(choices.iter().all(|c| c.get("active").is_none()));
+        assert!(folder_choices(&settings, &|_| source("unavailable", json!(["A"])), &[]).is_err());
+        assert!(folder_choices(&settings, &|_| source("unknown", json!([])), &[]).is_err());
+    }
     #[test]
     fn folder_select_option_marks_active_and_handles_44_themes() {
         let themes: Vec<String> = (1..=44).map(|i| format!("Thème néon {i}")).collect();
