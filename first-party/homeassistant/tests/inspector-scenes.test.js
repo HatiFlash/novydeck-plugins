@@ -214,6 +214,15 @@ test('inspecteur scènes (Playwright DOM headless)', { skip: !pw }, async (t) =>
         entity: 'select.ambiance_salon',
         option: 'Cinéma',
       });
+      // input_select.* également couvert avec ses options réelles
+      await page.locator('#sceneResults .result[data-id="input_select.mode_maison"]').click();
+      await page.selectOption('#sceneChoice', 'Nuit');
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+        option: 'Nuit',
+      });
       if (SHOTS_DIR) {
         await page.screenshot({ path: path.join(SHOTS_DIR, '02-scene-select-option.png'), fullPage: true });
       }
@@ -368,6 +377,84 @@ test('inspecteur scènes (Playwright DOM headless)', { skip: !pw }, async (t) =>
       assert.deepEqual(await svc.getSetSettings(), []);
     } finally {
       await svc.context.close();
+    }
+  });
+
+  await t.test('scenes_folder : source select/input_select, favoris cochés, ordre conservé et modes d’affichage', async () => {
+    const { context, page, getSetSettings } = await openInspector(browser, {
+      action: 'com.novydeck.homeassistant.scenes_folder',
+      settings: {},
+    });
+    try {
+      await page.selectOption('#sceneKind', 'select_option');
+      await page.locator('#sceneResults .result[data-id="input_select.mode_maison"]').click();
+      let saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+      });
+      assert.equal(await page.locator('#sceneFavoritesBox').isVisible(), true);
+      const modeTexts = await page.locator('#sceneFavoritesMode option').allTextContents();
+      assert.deepEqual(modeTexts, ['Tout', 'Favoris en premier', 'Favoris uniquement']);
+
+      // Cocher Nuit puis Présent, puis remonter Présent en premier
+      await page.locator('#sceneFavAvailable input[data-value="Nuit"]').check();
+      await page.locator('#sceneFavAvailable input[data-value="Présent"]').check();
+      await page.locator('#sceneFavOrder [data-value="Présent"] [data-move="up"]').click();
+      await page.selectOption('#sceneFavoritesMode', 'favorites_first');
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+        favorites: ['Présent', 'Nuit'],
+        favorites_mode: 'favorites_first',
+      });
+
+      // Basculer en « Favoris uniquement » -> aperçu réduit à 2 éléments
+      await page.selectOption('#sceneFavoritesMode', 'favorites_only');
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+        favorites: ['Présent', 'Nuit'],
+        favorites_mode: 'favorites_only',
+      });
+      assert.match(await page.locator('#scenePreview').textContent(), /2/);
+
+      // Vider les favoris -> revient à Tout et nettoie les champs favoris
+      await page.locator('#sceneFavClear').click();
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+      });
+    } finally {
+      await context.close();
+    }
+  });
+
+  await t.test('scenes_folder : favoris préservés hors ligne sans écriture implicite', async () => {
+    const existing = {
+      kind: 'select_option',
+      entity: 'input_select.mode_maison',
+      favorites: ['Nuit', 'Présent'],
+      favorites_mode: 'favorites_only',
+    };
+    const { context, page, getSetSettings } = await openInspector(browser, {
+      action: 'com.novydeck.homeassistant.scenes_folder',
+      settings: existing,
+      connected: false,
+      entities: [],
+      statusCode: 'reconnecting',
+    });
+    try {
+      assert.equal(await page.locator('#sceneFavoritesBox').isVisible(), true);
+      assert.equal(await page.locator('#sceneFavoritesMode').inputValue(), 'favorites_only');
+      assert.equal(await page.locator('#sceneFavoritesMode').isDisabled(), true);
+      assert.equal(await page.locator('#sceneFavOrder > div').count(), 2);
+      assert.deepEqual(await getSetSettings(), []);
+    } finally {
+      await context.close();
     }
   });
 });

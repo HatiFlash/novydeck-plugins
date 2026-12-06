@@ -980,16 +980,99 @@ impl FolderSession {
         self.choices.get(index).ok_or("Choix invalide")
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FavoritesMode {
+    All,
+    First,
+    Only,
+}
+fn parse_folder_favorites(settings: &Value) -> Result<(Vec<String>, FavoritesMode), &'static str> {
+    let mut favorites = Vec::new();
+    let mut seen = HashSet::new();
+    if let Some(arr) = settings["favorites"].as_array() {
+        for v in arr
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|s| !s.is_empty() && s.chars().count() <= 128)
+        {
+            if seen.insert(v.to_owned()) {
+                favorites.push(v.to_owned());
+                if favorites.len() == MAX_FOLDER {
+                    break;
+                }
+            }
+        }
+    }
+    let mode = match settings.get("favorites_mode").and_then(Value::as_str) {
+        Some("favorites_only") => FavoritesMode::Only,
+        Some("favorites_first") => FavoritesMode::First,
+        Some("all") => FavoritesMode::All,
+        None if !favorites.is_empty() => FavoritesMode::Only,
+        None => FavoritesMode::All,
+        Some(_) => return Err("Mode favoris invalide"),
+    };
+    Ok((favorites, mode))
+}
+fn choice_key(choice: &Value) -> &str {
+    choice["effect"]
+        .as_str()
+        .or_else(|| choice["option"].as_str())
+        .or_else(|| choice["entity"].as_str())
+        .unwrap_or("")
+}
+fn apply_folder_favorites(
+    choices: Vec<Value>,
+    favorites: &[String],
+    mode: FavoritesMode,
+) -> Vec<Value> {
+    let mut out = match mode {
+        FavoritesMode::All => choices,
+        FavoritesMode::Only => {
+            let mut ordered = Vec::new();
+            for fav in favorites {
+                if let Some(choice) = choices.iter().find(|c| choice_key(c) == fav) {
+                    ordered.push(choice.clone());
+                }
+            }
+            ordered
+        }
+        FavoritesMode::First => {
+            let mut ordered = Vec::new();
+            let mut used = HashSet::new();
+            for fav in favorites {
+                if let Some((idx, choice)) = choices
+                    .iter()
+                    .enumerate()
+                    .find(|(_, c)| choice_key(c) == fav)
+                {
+                    if used.insert(idx) {
+                        ordered.push(choice.clone());
+                    }
+                }
+            }
+            for (idx, choice) in choices.into_iter().enumerate() {
+                if !used.contains(&idx) {
+                    ordered.push(choice);
+                }
+            }
+            ordered
+        }
+    };
+    out.truncate(MAX_FOLDER);
+    out
+}
 fn folder_choices(
     settings: &Value,
     lookup: &dyn Fn(&str) -> Lookup,
     scenes: &[(String, Entity)],
 ) -> Result<Vec<Value>, &'static str> {
+    let (favorites, fav_mode) = parse_folder_favorites(settings)?;
     let mut choices = Vec::new();
     match settings["kind"].as_str() {
         Some("light_effect" | "select_option") => {
             let id = settings["entity"].as_str().ok_or("Source invalide")?;
-            let (domain_ok, attr) = if settings["kind"] == "light_effect" {
+            let is_light = settings["kind"] == "light_effect";
+            let (domain_ok, attr) = if is_light {
                 (id.starts_with("light."), "effect_list")
             } else {
                 (
@@ -1007,6 +1090,14 @@ fn folder_choices(
             ) {
                 return Err("Source indisponible");
             }
+            let current_active = if is_light {
+                live.state
+                    .eq_ignore_ascii_case("on")
+                    .then(|| live.attributes["effect"].as_str())
+                    .flatten()
+            } else {
+                Some(live.state.as_str())
+            };
             let mut seen = HashSet::new();
             if let Some(values) = live.attributes[attr].as_array() {
                 for value in values
@@ -1016,15 +1107,11 @@ fn folder_choices(
                 {
                     if seen.insert(value.to_owned()) {
                         let mut choice = json!({"kind":settings["kind"], "entity":id});
-                        choice[if attr == "effect_list" {
-                            "effect"
-                        } else {
-                            "option"
-                        }] = json!(value);
-                        choices.push(choice);
-                        if choices.len() == MAX_FOLDER {
-                            break;
+                        choice[if is_light { "effect" } else { "option" }] = json!(value);
+                        if current_active == Some(value) {
+                            choice["active"] = json!(true);
                         }
+                        choices.push(choice);
                     }
                 }
             }
@@ -1061,9 +1148,6 @@ fn folder_choices(
             ids.sort();
             ids.dedup();
             for id in ids {
-                if choices.len() == MAX_FOLDER {
-                    break;
-                }
                 if !id.starts_with("scene.") || !entity(&id) {
                     continue;
                 }
@@ -1087,6 +1171,7 @@ fn folder_choices(
         }
         _ => return Err("Type de dossier invalide"),
     }
+    let choices = apply_folder_favorites(choices, &favorites, fav_mode);
     if choices.is_empty() {
         return Err("Aucun choix disponible");
     }
@@ -1102,7 +1187,8 @@ fn folder_payload(ctx: &str, id: &str, choices: &[Value]) -> Value {
                 .or_else(|| choice["effect"].as_str())
                 .or_else(|| choice["option"].as_str())
                 .unwrap_or("");
-            json!({"id":i.to_string(), "label":label, "active":false})
+            let active = choice["active"].as_bool().unwrap_or(false);
+            json!({"id":i.to_string(), "label":label, "active":active})
         })
         .collect();
     let title = match choices.first().and_then(|c| c["kind"].as_str()) {
@@ -4685,5 +4771,256 @@ mod tests {
     fn cycle_truncate_label_handles_unicode() {
         assert_eq!(truncate_label("Neon world", 16), "Neon world");
         assert_eq!(truncate_label("Soirée d'été lumineuse", 10), "Soirée d'…");
+    }
+
+    #[test]
+    fn scene_select_option_exact_bodies_select_vs_input_select() {
+        let select_ent = Entity {
+            state: "Iceland blue".into(),
+            attributes: json!({"options": ["Iceland blue", "Neon world", "Valentines's Day"]}),
+        };
+        let input_ent = Entity {
+            state: "Fixe".into(),
+            attributes: json!({"options": ["Fixe", "Music", "Scene", "Neon world"]}),
+        };
+        let lookup = |id: &str| match id {
+            "select.neon_scene" => Some(Some(select_ent.clone())),
+            "input_select.mode_neon" => Some(Some(input_ent.clone())),
+            _ => Some(None),
+        };
+        assert_eq!(
+            scene_call(
+                &json!({"kind": "select_option", "entity": "select.neon_scene", "option": "Valentines's Day"}),
+                &lookup
+            )
+            .unwrap(),
+            (
+                "/api/services/select/select_option".to_owned(),
+                json!({"entity_id": "select.neon_scene", "option": "Valentines's Day"})
+            )
+        );
+        assert_eq!(
+            scene_call(
+                &json!({"kind": "select_option", "entity": "input_select.mode_neon", "option": "Neon world"}),
+                &lookup
+            )
+            .unwrap(),
+            (
+                "/api/services/input_select/select_option".to_owned(),
+                json!({"entity_id": "input_select.mode_neon", "option": "Neon world"})
+            )
+        );
+        // Option disparue refusée
+        assert_eq!(
+            scene_call(
+                &json!({"kind": "select_option", "entity": "input_select.mode_neon", "option": "Supprimé"}),
+                &lookup
+            ),
+            Err("Choix indisponible")
+        );
+    }
+
+    #[test]
+    fn folder_select_option_marks_active_and_handles_44_themes() {
+        let themes: Vec<String> = (1..=44).map(|i| format!("Thème néon {i}")).collect();
+        let neon = Entity {
+            state: "Thème néon 12".into(),
+            attributes: json!({"options": themes}),
+        };
+        let choices = folder_choices(
+            &json!({"kind": "select_option", "entity": "input_select.mode_neon"}),
+            &|_| Some(Some(neon.clone())),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(choices.len(), 44);
+        let payload = folder_payload("ctx", "ha-folder:10", &choices);
+        let items = payload["payload"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 44);
+        assert_eq!(
+            items[0],
+            json!({"id": "0", "label": "Thème néon 1", "active": false})
+        );
+        assert_eq!(
+            items[11],
+            json!({"id": "11", "label": "Thème néon 12", "active": true})
+        );
+        assert_eq!(
+            items[43],
+            json!({"id": "43", "label": "Thème néon 44", "active": false})
+        );
+
+        // Effet actif d'une lumière allumée
+        let light = Entity {
+            state: "on".into(),
+            attributes: json!({"effect": "Aurora", "effect_list": ["Party", "Aurora"]}),
+        };
+        let lchoices = folder_choices(
+            &json!({"kind": "light_effect", "entity": "light.ecran_pc"}),
+            &|_| Some(Some(light.clone())),
+            &[],
+        )
+        .unwrap();
+        let litems = folder_payload("ctx", "ha-folder:11", &lchoices)["payload"]["items"].clone();
+        assert_eq!(litems[0]["active"], false);
+        assert_eq!(litems[1]["active"], true);
+    }
+
+    #[test]
+    fn folder_favorites_only_and_first_preserve_order_and_skip_disappeared() {
+        let ent = Entity {
+            state: "Neon world".into(),
+            attributes: json!({
+                "options": ["Fixe", "Iceland blue", "Neon world", "Dreamland", "Party"]
+            }),
+        };
+        let lookup = |_: &str| Some(Some(ent.clone()));
+
+        // favorites_only : ordre utilisateur exact + option disparue ignorée + active préservé
+        let only = folder_choices(
+            &json!({
+                "kind": "select_option",
+                "entity": "input_select.mode_neon",
+                "favorites": ["Party", "Disparu", "Neon world"],
+                "favorites_mode": "favorites_only"
+            }),
+            &lookup,
+            &[],
+        )
+        .unwrap();
+        let only_opts: Vec<&str> = only.iter().map(|c| c["option"].as_str().unwrap()).collect();
+        assert_eq!(only_opts, vec!["Party", "Neon world"]);
+        let only_items = folder_payload("ctx", "ha-folder:20", &only)["payload"]["items"].clone();
+        assert_eq!(
+            only_items[0],
+            json!({"id": "0", "label": "Party", "active": false})
+        );
+        assert_eq!(
+            only_items[1],
+            json!({"id": "1", "label": "Neon world", "active": true})
+        );
+
+        // favorites_first : favoris en premier dans leur ordre, puis reste dans l'ordre HA
+        let first = folder_choices(
+            &json!({
+                "kind": "select_option",
+                "entity": "input_select.mode_neon",
+                "favorites": ["Party", "Disparu", "Neon world"],
+                "favorites_mode": "favorites_first"
+            }),
+            &lookup,
+            &[],
+        )
+        .unwrap();
+        let first_opts: Vec<&str> = first
+            .iter()
+            .map(|c| c["option"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            first_opts,
+            vec!["Party", "Neon world", "Fixe", "Iceland blue", "Dreamland"]
+        );
+
+        // all : ordre HA intact malgré favoris mémorisés
+        let all = folder_choices(
+            &json!({
+                "kind": "select_option",
+                "entity": "input_select.mode_neon",
+                "favorites": ["Party"],
+                "favorites_mode": "all"
+            }),
+            &lookup,
+            &[],
+        )
+        .unwrap();
+        let all_opts: Vec<&str> = all.iter().map(|c| c["option"].as_str().unwrap()).collect();
+        assert_eq!(
+            all_opts,
+            vec!["Fixe", "Iceland blue", "Neon world", "Dreamland", "Party"]
+        );
+
+        // Tous les favoris ont disparu en favorites_only -> erreur sans choix
+        assert_eq!(
+            folder_choices(
+                &json!({
+                    "kind": "select_option",
+                    "entity": "input_select.mode_neon",
+                    "favorites": ["Ancien 1", "Ancien 2"],
+                    "favorites_mode": "favorites_only"
+                }),
+                &lookup,
+                &[],
+            ),
+            Err("Aucun choix disponible")
+        );
+
+        // Mode favoris invalide refusé
+        assert_eq!(
+            folder_choices(
+                &json!({
+                    "kind": "select_option",
+                    "entity": "input_select.mode_neon",
+                    "favorites": ["Party"],
+                    "favorites_mode": "bogus"
+                }),
+                &lookup,
+                &[],
+            ),
+            Err("Mode favoris invalide")
+        );
+    }
+
+    #[test]
+    fn folder_select_rejects_disappeared_option_and_stale_id_without_post() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (mut home, _) = home_with(cfg(&origin), Some(secret(Some(&origin))));
+        home.reconfigure();
+        let initial = Entity {
+            state: "Fixe".into(),
+            attributes: json!({"options": ["Fixe", "Neon world"]}),
+        };
+        let settings = json!({
+            "kind": "select_option",
+            "entity": "input_select.mode_neon",
+            "favorites": ["Neon world"],
+            "favorites_mode": "favorites_only"
+        });
+        let choices = folder_choices(&settings, &|_| Some(Some(initial.clone())), &[]).unwrap();
+        home.insert_key("ctx_neon", FOLDER, &settings);
+        home.keys.get_mut("ctx_neon").unwrap().folder = Some(FolderSession {
+            id: "ha-folder:99".into(),
+            choices,
+        });
+
+        // 1) Option disparue de HA entre l'ouverture et la sélection -> refusée sans POST
+        let updated = Entity {
+            state: "Fixe".into(),
+            attributes: json!({"options": ["Fixe"]}),
+        };
+        assert_eq!(
+            home.select_folder_with(
+                "ctx_neon",
+                FOLDER,
+                &json!({"folderId": "ha-folder:99", "itemId": "0", "index": 0}),
+                true,
+                &|_| Some(Some(updated.clone())),
+            ),
+            Err("Choix indisponible")
+        );
+
+        // 2) folderId périmé -> refusé sans POST
+        assert_eq!(
+            home.select_folder_with(
+                "ctx_neon",
+                FOLDER,
+                &json!({"folderId": "ha-folder:98", "itemId": "0", "index": 0}),
+                true,
+                &|_| Some(Some(initial.clone())),
+            ),
+            Err("Dossier périmé")
+        );
+        assert!(matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
     }
 }

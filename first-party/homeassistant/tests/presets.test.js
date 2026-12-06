@@ -362,3 +362,62 @@ test('garde-fou écriture : entité inconnue, hors ligne ou indisponible ne déc
     assert.equal(c.command, null);
   }
 });
+
+test('dossier favoris et option active : favoris uniquement / en premier / tout, ordre conservé, option disparue', () => {
+  const entities = [
+    {
+      id: 'input_select.mode_neon',
+      domain: 'input_select',
+      state: 'Neon world',
+      options: ['Fixe', 'Iceland blue', 'Neon world', 'Dreamland', 'Party'],
+    },
+    {
+      id: 'light.ecran_pc',
+      domain: 'light',
+      state: 'on',
+      effect: 'Aurora',
+      effect_list: ['Party', 'Aurora'],
+    },
+  ];
+  const full = P.resolveSceneSource({ kind: 'select_option', entity: 'input_select.mode_neon' }, entities);
+  assert.equal(full.ok, true);
+  assert.deepEqual(full.items.map((i) => [i.label, i.active]), [
+    ['Fixe', false],
+    ['Iceland blue', false],
+    ['Neon world', true],
+    ['Dreamland', false],
+    ['Party', false],
+  ]);
+
+  const only = P.resolveSceneSource({
+    kind: 'select_option',
+    entity: 'input_select.mode_neon',
+    favorites: ['Party', 'Disparu', 'Neon world'],
+    favorites_mode: 'favorites_only',
+  }, entities);
+  assert.equal(only.ok, true);
+  assert.equal(only.total, 2);
+  assert.deepEqual(only.items.map((i) => [i.id, i.label, i.active]), [
+    ['0', 'Party', false],
+    ['1', 'Neon world', true],
+  ]);
+
+  const first = P.resolveSceneSource({
+    kind: 'select_option',
+    entity: 'input_select.mode_neon',
+    favorites: ['Party', 'Disparu', 'Neon world'],
+    favorites_mode: 'favorites_first',
+  }, entities);
+  assert.deepEqual(first.items.map((i) => i.label), ['Party', 'Neon world', 'Fixe', 'Iceland blue', 'Dreamland']);
+
+  const all = P.resolveSceneSource({
+    kind: 'select_option',
+    entity: 'input_select.mode_neon',
+    favorites: ['Party'],
+    favorites_mode: 'all',
+  }, entities);
+  assert.deepEqual(all.items.map((i) => i.label), ['Fixe', 'Iceland blue', 'Neon world', 'Dreamland', 'Party']);
+
+  const light = P.resolveSceneSource({ kind: 'light_effect', entity: 'light.ecran_pc' }, entities);
+  assert.deepEqual(light.items.map((i) => [i.label, i.active]), [['Party', false], ['Aurora', true]]);
+});
