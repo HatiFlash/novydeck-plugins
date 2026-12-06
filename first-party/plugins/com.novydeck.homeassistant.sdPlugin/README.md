@@ -1,5 +1,9 @@
 # Home Assistant / Maison Home Assistant
 
+EN (1.4.0): **Color temperature +/-** adjusts Kelvin on click or hold. **Cycle themes** selects next, previous or random options (select/input_select), light effects or scripts/scenes; the last choice is saved per key for restarts, unless Home Assistant reports a known live state. **Scene / effect** and **Scenes folder** accept select/input_select. The folder offers favourites (first or only). A select at `unknown` can list `attributes.options` with none active; unavailable or empty sources are rejected. The selected ID, index and label are checked before POST. The dynamic folder requires NovyDeck 0.20.0+.
+
+FR (1.4.0) : **Température +/-** règle les kelvins au clic ou au maintien. **Thème suivant / précédent / aléatoire** parcourt select/input_select, effets lumineux ou scripts/scènes ; le dernier choix est enregistré par touche pour les redémarrages, sauf si l'état HA réel est connu. **Scène / effet** et **Dossier de scènes** acceptent select/input_select. Le dossier gère les favoris (en premier ou seuls). Une source `unknown` peut afficher `attributes.options` sans choix actif ; une source indisponible ou vide est refusée. L'ID, l'index et le libellé sont vérifiés avant POST. Le dossier dynamique nécessite NovyDeck 0.20.0+.
+
 EN (1.3.1): **Brightness +/-** adds an optional **White (temperature)** color mode (with optional Kelvin temperature, default 4000 K) to control white LEDs instead of keeping RGB, while existing keys keep their current mode unchanged.
 
 FR (1.3.1) : **Luminosité +/-** ajoute un mode **Blanc (température)** optionnel (avec température en kelvins facultative, 4000 K par défaut) pour régler la luminosité des LED blanches au lieu de conserver le mode RVB ; les touches existantes gardent le comportement actuel.
