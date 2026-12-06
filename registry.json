@@ -281,7 +281,7 @@
       "id": "com.novydeck.homeassistant",
       "name": "NovyDeck Home Assistant",
       "author": "NovyDeck",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "description": "Control Home Assistant entities and groups, call services, display and automate states, adjust light brightness, activate scenes and browse a dynamic scenes folder.",
       "description_fr": "Commandez les entités et groupes Home Assistant, appelez des services, affichez et automatisez les états, réglez la luminosité, activez des scènes et parcourez un dossier dynamique de scènes.",
       "summary": "Home Assistant control and states",
@@ -329,8 +329,8 @@
       "tested_decks": [],
       "min_novydeck": "0.20.0",
       "requires": "Windows 10+; NovyDeck 0.20.0+; Home Assistant server and long-lived access token",
-      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.3/com.novydeck.homeassistant.streamDeckPlugin",
-      "sha256": "3fec99bc255f6cd9bc84f73de41947f830b553375185027c61d710b8c7311eef",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.4/com.novydeck.homeassistant.streamDeckPlugin",
+      "sha256": "0bbcfa9d4dec29294fb24f77f109183e69a01f6ee4ecbaccad77da04d85b21c4",
       "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.homeassistant.sdPlugin/images/plugin@2x.png",
       "screenshots": [
         "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/keys.png"
