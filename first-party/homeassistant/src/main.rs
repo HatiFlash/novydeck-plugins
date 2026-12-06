@@ -29,9 +29,11 @@ const SENSOR: &str = "com.novydeck.homeassistant.state";
 const AUTO: &str = "com.novydeck.homeassistant.auto";
 const BRIGHTNESS: &str = "com.novydeck.homeassistant.brightness";
 const COLOR_TEMP: &str = "com.novydeck.homeassistant.color_temp";
+const CYCLE: &str = "com.novydeck.homeassistant.cycle";
 const SCENE: &str = "com.novydeck.homeassistant.scene";
 const FOLDER: &str = "com.novydeck.homeassistant.scenes_folder";
 const MAX_FOLDER: usize = 200;
+const MAX_CYCLE: usize = 200;
 const MAX_LIST: usize = 3000;
 const DEFAULT_WHITE_KELVIN: u32 = 4000;
 
@@ -297,6 +299,430 @@ fn brightness_call(
             "/api/services/light/turn_on",
             json!({"entity_id":entity,"brightness_pct":target}),
         )
+    }
+}
+
+// ------------------------------------------------------------ Cycle de thèmes / options
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CycleSource {
+    Select,
+    LightEffects,
+    ScriptsScenes,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CycleMode {
+    Next,
+    Prev,
+    Random,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CycleItem {
+    value: String,
+    label: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CycleResolved {
+    source: CycleSource,
+    entity: String,
+    items: Vec<CycleItem>,
+    live_index: Option<usize>,
+}
+#[derive(Clone, Debug, PartialEq)]
+struct CyclePending {
+    path: &'static str,
+    body: Value,
+    item: String,
+    label: String,
+    index: usize,
+    total: usize,
+}
+struct CycleState {
+    last_item: Option<String>,
+    last_index: Option<usize>,
+    last_total: usize,
+    last_label: String,
+    pending: Option<CyclePending>,
+    sent_item: Option<String>,
+    in_flight: bool,
+    next_send: Instant,
+    rate_limits: u8,
+    seed_counter: u64,
+}
+impl Default for CycleState {
+    fn default() -> Self {
+        Self {
+            last_item: None,
+            last_index: None,
+            last_total: 0,
+            last_label: String::new(),
+            pending: None,
+            sent_item: None,
+            in_flight: false,
+            next_send: Instant::now(),
+            rate_limits: 0,
+            seed_counter: 0,
+        }
+    }
+}
+fn cycle_source(settings: &Value) -> Result<CycleSource, &'static str> {
+    match settings["source"].as_str() {
+        None | Some("select") => Ok(CycleSource::Select),
+        Some("light_effects") => Ok(CycleSource::LightEffects),
+        Some("scripts_scenes") => Ok(CycleSource::ScriptsScenes),
+        _ => Err("Source invalide"),
+    }
+}
+fn cycle_mode(settings: &Value) -> Result<CycleMode, &'static str> {
+    match settings["mode"].as_str() {
+        None | Some("next") => Ok(CycleMode::Next),
+        Some("prev") => Ok(CycleMode::Prev),
+        Some("random") => Ok(CycleMode::Random),
+        _ => Err("Mode invalide"),
+    }
+}
+fn truncate_label(s: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+    let count = s.chars().count();
+    if count <= max_chars {
+        s.to_owned()
+    } else {
+        let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
+}
+fn resolve_cycle(
+    settings: &Value,
+    lookup: &dyn Fn(&str) -> Lookup,
+    all_entities: &[(String, Entity)],
+) -> Result<CycleResolved, &'static str> {
+    let source = cycle_source(settings)?;
+    let _ = cycle_mode(settings)?;
+    let explicit: Option<Vec<String>> = match settings.get("items") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(arr)) => {
+            if arr.is_empty() {
+                return Err("Liste vide");
+            }
+            let mut out = Vec::new();
+            let mut seen = HashSet::new();
+            for v in arr {
+                if let Some(s) = v
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.chars().count() <= 128)
+                {
+                    if seen.insert(s.to_owned()) {
+                        out.push(s.to_owned());
+                        if out.len() == MAX_CYCLE {
+                            break;
+                        }
+                    }
+                }
+            }
+            if out.is_empty() {
+                return Err("Liste vide");
+            }
+            Some(out)
+        }
+        Some(_) => return Err("Liste invalide"),
+    };
+    match source {
+        CycleSource::Select | CycleSource::LightEffects => {
+            let id = settings["entity"].as_str().ok_or("Entité invalide")?;
+            let (domain_ok, attr) = match source {
+                CycleSource::Select => (
+                    id.starts_with("select.") || id.starts_with("input_select."),
+                    "options",
+                ),
+                CycleSource::LightEffects => (id.starts_with("light."), "effect_list"),
+                CycleSource::ScriptsScenes => unreachable!(),
+            };
+            if !domain_ok || !entity(id) {
+                return Err("Entité invalide");
+            }
+            let live = lookup(id).flatten().ok_or("État indisponible")?;
+            if live.state.eq_ignore_ascii_case("unavailable") {
+                return Err("État indisponible");
+            }
+            let mut available = Vec::new();
+            let mut avail_set = HashSet::new();
+            if let Some(values) = live.attributes[attr].as_array() {
+                for s in values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|s| !s.is_empty() && s.chars().count() <= 128)
+                {
+                    if avail_set.insert(s.to_owned()) {
+                        available.push(s.to_owned());
+                    }
+                }
+            }
+            let chosen: Vec<String> = match explicit {
+                Some(list) => list
+                    .into_iter()
+                    .filter(|s| avail_set.contains(s))
+                    .take(MAX_CYCLE)
+                    .collect(),
+                None => available.into_iter().take(MAX_CYCLE).collect(),
+            };
+            if chosen.is_empty() {
+                return Err("Liste vide");
+            }
+            let items: Vec<CycleItem> = chosen
+                .into_iter()
+                .map(|v| CycleItem {
+                    label: v.clone(),
+                    value: v,
+                })
+                .collect();
+            let live_val = match source {
+                CycleSource::Select => (!live.state.is_empty()
+                    && !live.state.eq_ignore_ascii_case("unknown")
+                    && !live.state.eq_ignore_ascii_case("unavailable"))
+                .then_some(live.state.as_str()),
+                CycleSource::LightEffects => {
+                    live.attributes["effect"].as_str().filter(|s| !s.is_empty())
+                }
+                CycleSource::ScriptsScenes => None,
+            };
+            let live_index = live_val.and_then(|v| items.iter().position(|it| it.value == v));
+            Ok(CycleResolved {
+                source,
+                entity: id.to_owned(),
+                items,
+                live_index,
+            })
+        }
+        CycleSource::ScriptsScenes => {
+            let mut items = Vec::new();
+            match explicit {
+                Some(list) => {
+                    for id in list {
+                        if !(id.starts_with("script.") || id.starts_with("scene.")) || !entity(&id)
+                        {
+                            continue;
+                        }
+                        if let Some(Some(e)) = lookup(&id) {
+                            if e.state.eq_ignore_ascii_case("unavailable") {
+                                continue;
+                            }
+                            let label = e
+                                .friendly_name()
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or(&id)
+                                .chars()
+                                .take(128)
+                                .collect::<String>();
+                            items.push(CycleItem { value: id, label });
+                            if items.len() == MAX_CYCLE {
+                                break;
+                            }
+                        }
+                    }
+                }
+                None => {
+                    let mut candidates: Vec<(&str, &Entity)> = all_entities
+                        .iter()
+                        .filter(|(id, e)| {
+                            (id.starts_with("script.") || id.starts_with("scene."))
+                                && entity(id)
+                                && !e.state.eq_ignore_ascii_case("unavailable")
+                        })
+                        .map(|(id, e)| (id.as_str(), e))
+                        .collect();
+                    candidates.sort_by_key(|(id, _)| *id);
+                    for (id, e) in candidates.into_iter().take(MAX_CYCLE) {
+                        let label = e
+                            .friendly_name()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or(id)
+                            .chars()
+                            .take(128)
+                            .collect::<String>();
+                        items.push(CycleItem {
+                            value: id.to_owned(),
+                            label,
+                        });
+                    }
+                }
+            }
+            if items.is_empty() {
+                return Err("Liste vide");
+            }
+            Ok(CycleResolved {
+                source,
+                entity: String::new(),
+                items,
+                live_index: None,
+            })
+        }
+    }
+}
+fn cycle_next_index(
+    current: Option<usize>,
+    len: usize,
+    mode: CycleMode,
+    wrap: bool,
+    seed: u64,
+) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    match mode {
+        CycleMode::Next => match current {
+            None => Some(0),
+            Some(i) if i + 1 < len => Some(i + 1),
+            Some(_) if wrap => Some(0),
+            Some(_) => Some(len - 1),
+        },
+        CycleMode::Prev => match current {
+            None => Some(len - 1),
+            Some(i) if i > 0 => Some(i - 1),
+            Some(_) if wrap => Some(len - 1),
+            Some(_) => Some(0),
+        },
+        CycleMode::Random => {
+            if len == 1 {
+                return Some(0);
+            }
+            match current {
+                None => Some((seed as usize) % len),
+                Some(cur) => {
+                    let cur = cur.min(len - 1);
+                    let pick = (seed as usize) % (len - 1);
+                    Some(if pick >= cur { pick + 1 } else { pick })
+                }
+            }
+        }
+    }
+}
+fn cycle_call(
+    source: CycleSource,
+    entity_id: &str,
+    item: &str,
+) -> Result<(&'static str, Value), &'static str> {
+    match source {
+        CycleSource::Select => {
+            if entity_id.starts_with("select.") && entity(entity_id) {
+                Ok((
+                    "/api/services/select/select_option",
+                    json!({"entity_id": entity_id, "option": item}),
+                ))
+            } else if entity_id.starts_with("input_select.") && entity(entity_id) {
+                Ok((
+                    "/api/services/input_select/select_option",
+                    json!({"entity_id": entity_id, "option": item}),
+                ))
+            } else {
+                Err("Entité invalide")
+            }
+        }
+        CycleSource::LightEffects => {
+            if entity_id.starts_with("light.") && entity(entity_id) {
+                Ok((
+                    "/api/services/light/turn_on",
+                    json!({"entity_id": entity_id, "effect": item}),
+                ))
+            } else {
+                Err("Entité invalide")
+            }
+        }
+        CycleSource::ScriptsScenes => {
+            if item.starts_with("script.") && entity(item) {
+                Ok(("/api/services/script/turn_on", json!({"entity_id": item})))
+            } else if item.starts_with("scene.") && entity(item) {
+                Ok(("/api/services/scene/turn_on", json!({"entity_id": item})))
+            } else {
+                Err("Entité invalide")
+            }
+        }
+    }
+}
+impl CycleState {
+    fn press(
+        &mut self,
+        settings: &Value,
+        lookup: &dyn Fn(&str) -> Lookup,
+        all_entities: &[(String, Entity)],
+        seed: u64,
+    ) -> Result<CyclePending, &'static str> {
+        let resolved = resolve_cycle(settings, lookup, all_entities)?;
+        let mode = cycle_mode(settings)?;
+        let wrap = settings["wrap"].as_bool().unwrap_or(true);
+        let len = resolved.items.len();
+        let local_idx = self
+            .pending
+            .as_ref()
+            .and_then(|p| resolved.items.iter().position(|it| it.value == p.item))
+            .or_else(|| {
+                self.last_item
+                    .as_ref()
+                    .and_then(|v| resolved.items.iter().position(|it| &it.value == v))
+            })
+            .or_else(|| self.last_index.filter(|&i| i < len));
+        let current = if self.in_flight || self.pending.is_some() {
+            local_idx.or(resolved.live_index)
+        } else {
+            resolved.live_index.or(local_idx)
+        };
+        let next_idx = cycle_next_index(current, len, mode, wrap, seed).ok_or("Liste vide")?;
+        let chosen = &resolved.items[next_idx];
+        let (path, body) = cycle_call(resolved.source, &resolved.entity, &chosen.value)?;
+        let target = CyclePending {
+            path,
+            body,
+            item: chosen.value.clone(),
+            label: chosen.label.clone(),
+            index: next_idx,
+            total: len,
+        };
+        self.last_item = Some(chosen.value.clone());
+        self.last_index = Some(next_idx);
+        self.last_total = len;
+        self.last_label = chosen.label.clone();
+        self.pending = Some(target.clone());
+        Ok(target)
+    }
+    fn can_send(&self, now: Instant) -> bool {
+        !self.in_flight && self.pending.is_some() && now >= self.next_send
+    }
+    fn take_send(&mut self) -> Option<(&'static str, Value)> {
+        let p = self.pending.as_ref()?;
+        self.in_flight = true;
+        self.sent_item = Some(p.item.clone());
+        Some((p.path, p.body.clone()))
+    }
+    fn complete(
+        &mut self,
+        now: Instant,
+        result: Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        self.in_flight = false;
+        let sent = self.sent_item.take();
+        match result {
+            Ok(()) => {
+                self.rate_limits = 0;
+                self.next_send = now;
+                if self.pending.as_ref().map(|p| p.item.as_str()) == sent.as_deref() {
+                    self.pending = None;
+                }
+                Ok(())
+            }
+            Err("Trop de requêtes" | "Erreur temporaire") if self.rate_limits < 3 => {
+                self.rate_limits += 1;
+                let delay_ms = (250u64 << (self.rate_limits - 1)).min(2000);
+                self.next_send = now + Duration::from_millis(delay_ms);
+                Ok(())
+            }
+            Err(e) => {
+                self.pending = None;
+                self.rate_limits = 0;
+                Err(e)
+            }
+        }
     }
 }
 
@@ -878,10 +1304,16 @@ struct BrightReply {
     sequence: u64,
     result: Result<(), &'static str>,
 }
+struct CycleReply {
+    context: String,
+    sequence: u64,
+    result: Result<(), &'static str>,
+}
 struct Key {
     action: String,
     settings: Value,
     brightness: Option<Brightness>,
+    cycle: Option<CycleState>,
     folder: Option<FolderSession>,
     pending: bool,
     /// Dernier libellé reçu/affiché (erreur d'action ou état en direct).
@@ -897,6 +1329,10 @@ struct Home {
     bright_rx: Receiver<BrightReply>,
     bright_active: Option<u64>,
     bright_sequence: u64,
+    cycle_tx: Sender<CycleReply>,
+    cycle_rx: Receiver<CycleReply>,
+    cycle_active: Option<u64>,
+    cycle_sequence: u64,
     folder_sequence: u64,
     config: Config,
     vault: Arc<dyn Vault>,
@@ -920,6 +1356,7 @@ impl Home {
     fn with(config: Config, monitor: Monitor, vault: Arc<dyn Vault>) -> Self {
         let (tx, rx) = mpsc::channel();
         let (bright_tx, bright_rx) = mpsc::channel();
+        let (cycle_tx, cycle_rx) = mpsc::channel();
         Self {
             keys: HashMap::new(),
             inspectors: HashSet::new(),
@@ -929,6 +1366,10 @@ impl Home {
             bright_rx,
             bright_active: None,
             bright_sequence: 0,
+            cycle_tx,
+            cycle_rx,
+            cycle_active: None,
+            cycle_sequence: 0,
             folder_sequence: 0,
             config,
             vault,
@@ -1201,6 +1642,56 @@ impl Home {
                 )?;
                 return Ok(());
             }
+            if key.action == CYCLE {
+                let mode_tag = match key.settings["mode"].as_str() {
+                    Some("prev") => "‹ Thème",
+                    Some("random") => "Aléa",
+                    _ => "Thème ›",
+                };
+                let all = self.monitor.entity_list();
+                let resolved =
+                    resolve_cycle(&key.settings, &|id| self.monitor.lookup(id), &all).ok();
+                let (active_label, idx_pos, total) = if let Some(p) =
+                    key.cycle.as_ref().and_then(|c| c.pending.as_ref())
+                {
+                    (p.label.clone(), Some(p.index), p.total)
+                } else if let Some(res) = resolved {
+                    let idx = res.live_index.or_else(|| {
+                        key.cycle.as_ref().and_then(|c| {
+                            c.last_item
+                                .as_ref()
+                                .and_then(|v| res.items.iter().position(|it| &it.value == v))
+                                .or_else(|| c.last_index.filter(|&i| i < res.items.len()))
+                        })
+                    });
+                    let name = idx.map(|i| res.items[i].label.clone()).unwrap_or_else(|| {
+                        if !key.label.is_empty() {
+                            key.label.clone()
+                        } else {
+                            res.items[0].label.clone()
+                        }
+                    });
+                    (name, idx, res.items.len())
+                } else if !key.label.is_empty() {
+                    (key.label.clone(), None, 0)
+                } else if let Some(c) = key.cycle.as_ref().filter(|c| !c.last_label.is_empty()) {
+                    (c.last_label.clone(), c.last_index, c.last_total)
+                } else {
+                    ("Thème".to_owned(), None, 0)
+                };
+                let header = match (idx_pos, total) {
+                    (Some(i), n) if n > 0 => format!("{mode_tag} {}/{n}", i + 1),
+                    _ => mode_tag.to_owned(),
+                };
+                let short = truncate_label(&active_label, 16);
+                let progress = match (idx_pos, total) {
+                    (Some(i), n) if n > 0 => Some(((i + 1) as f32 / n as f32).clamp(0.0, 1.0)),
+                    _ => None,
+                };
+                sdk.title(ctx, &short)?;
+                sdk.image(ctx, &novydeck_sdk::render(&[&header, &short], progress)?)?;
+                return Ok(());
+            }
             let title = if key.label.is_empty() {
                 "Home Assistant"
             } else {
@@ -1304,6 +1795,22 @@ impl Home {
         }
     }
     fn live_label(&self, key: &Key) -> Option<String> {
+        if key.action == CYCLE {
+            if key
+                .cycle
+                .as_ref()
+                .is_some_and(|c| c.in_flight || c.pending.is_some())
+            {
+                return None;
+            }
+            let all = self.monitor.entity_list();
+            if let Ok(res) = resolve_cycle(&key.settings, &|id| self.monitor.lookup(id), &all) {
+                if let Some(i) = res.live_index {
+                    return Some(res.items[i].label.clone());
+                }
+            }
+            return None;
+        }
         let group = key.settings["group"].as_str().unwrap_or("");
         if !group.is_empty() {
             return Some(self.group_label(group));
@@ -1545,6 +2052,96 @@ impl Home {
         // Flush de la dernière cible, sans reprise de rampe.
         self.brightness_dispatch();
     }
+    fn cycle_dispatch(&mut self) {
+        if self.cycle_active.is_some() {
+            return;
+        }
+        let now = Instant::now();
+        let Some((ctx, (path, body))) = self.keys.iter_mut().find_map(|(ctx, key)| {
+            let cycle = key.cycle.as_mut()?;
+            if !cycle.can_send(now) {
+                return None;
+            }
+            let req = cycle.take_send()?;
+            Some((ctx.clone(), req))
+        }) else {
+            return;
+        };
+        self.cycle_sequence = self.cycle_sequence.wrapping_add(1);
+        let sequence = self.cycle_sequence;
+        self.cycle_active = Some(sequence);
+        let config = self.config.clone();
+        let vault = self.vault.clone();
+        let sender = self.cycle_tx.clone();
+        thread::spawn(move || {
+            let result = (|| {
+                let secret = vault.load()?.ok_or("Non connecté")?;
+                request(&config, &secret, path, body)
+            })();
+            let _ = sender.send(CycleReply {
+                context: ctx,
+                sequence,
+                result,
+            });
+        });
+    }
+    fn cycle_replies(&mut self, sdk: &mut Client) -> Result<(), String> {
+        while let Ok(reply) = self.cycle_rx.try_recv() {
+            if self.cycle_active != Some(reply.sequence) {
+                continue;
+            }
+            self.cycle_active = None;
+            let Some(key) = self.keys.get_mut(&reply.context) else {
+                continue;
+            };
+            let Some(cycle) = key.cycle.as_mut() else {
+                continue;
+            };
+            if !cycle.in_flight {
+                continue;
+            }
+            match cycle.complete(Instant::now(), reply.result) {
+                Ok(()) => {
+                    if cycle.pending.is_none() {
+                        sdk.ok(&reply.context)?;
+                    }
+                }
+                Err(message) => {
+                    key.label = message.to_owned();
+                    self.draw(&reply.context, sdk)?;
+                    sdk.alert(&reply.context)?;
+                }
+            }
+        }
+        self.cycle_dispatch();
+        Ok(())
+    }
+    fn cycle_press(&mut self, ctx: &str) -> Result<(), &'static str> {
+        if !matches!(self.monitor.status(), Status::Connected) || !self.has_token || self.mismatch {
+            return Err("Home Assistant hors ligne");
+        }
+        let all = self.monitor.entity_list();
+        let settings = self
+            .keys
+            .get(ctx)
+            .filter(|k| k.action == CYCLE)
+            .ok_or("Action invalide")?
+            .settings
+            .clone();
+        let lookup = |id: &str| self.monitor.lookup(id);
+        let key = self.keys.get_mut(ctx).ok_or("Touche absente")?;
+        let cycle = key.cycle.get_or_insert_with(CycleState::default);
+        cycle.seed_counter = cycle.seed_counter.wrapping_add(1);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as u64)
+            .unwrap_or(0);
+        let seed = nanos.wrapping_add(cycle.seed_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let target = cycle.press(&settings, &lookup, &all, seed)?;
+        key.label = target.label;
+        self.cycle_dispatch();
+        Ok(())
+    }
     fn open_folder(&mut self, ctx: &str, sdk: &mut Client) -> Result<(), &'static str> {
         let key = self
             .keys
@@ -1652,6 +2249,7 @@ impl Home {
     fn insert_key(&mut self, ctx: &str, action: &str, raw: &Value) {
         let settings = if action == BRIGHTNESS
             || action == COLOR_TEMP
+            || action == CYCLE
             || action == SCENE
             || action == FOLDER
         {
@@ -1660,12 +2258,14 @@ impl Home {
             safe_settings(raw)
         };
         let auto = (action == AUTO).then(|| Auto::new(&settings));
+        let cycle = (action == CYCLE).then(CycleState::default);
         self.keys.insert(
             ctx.to_owned(),
             Key {
                 action: action.to_owned(),
                 settings,
                 brightness: None,
+                cycle,
                 folder: None,
                 pending: false,
                 label: String::new(),
@@ -1695,6 +2295,7 @@ impl Plugin for Home {
                     }
                     let settings = if key.action == BRIGHTNESS
                         || key.action == COLOR_TEMP
+                        || key.action == CYCLE
                         || key.action == SCENE
                         || key.action == FOLDER
                     {
@@ -1709,6 +2310,10 @@ impl Plugin for Home {
                         && key.settings != settings
                     {
                         key.brightness = None;
+                    }
+                    if key.action == CYCLE && key.settings != settings {
+                        key.cycle = Some(CycleState::default());
+                        key.label.clear();
                     }
                     if key.action == AUTO && key.settings != settings {
                         let mut auto = Auto::new(&settings);
@@ -1829,6 +2434,17 @@ impl Plugin for Home {
                     }
                     match key.action.as_str() {
                         BRIGHTNESS | COLOR_TEMP => self.brightness_up(&ctx),
+                        CYCLE => {
+                            if let Err(message) = self.cycle_press(&ctx) {
+                                if let Some(key) = self.keys.get_mut(&ctx) {
+                                    key.label = message.to_owned();
+                                }
+                                self.draw(&ctx, sdk)?;
+                                sdk.alert(&ctx)?;
+                            } else {
+                                self.draw(&ctx, sdk)?;
+                            }
+                        }
                         TOGGLE => self.schedule(&ctx, Job::Toggle, None),
                         SERVICE => self.schedule(&ctx, Job::Service, None),
                         SCENE => self.schedule(&ctx, Job::Scene, None),
@@ -1851,6 +2467,7 @@ impl Plugin for Home {
     }
     fn tick(&mut self, sdk: &mut Client) -> Result<(), String> {
         self.brightness_replies(sdk)?;
+        self.cycle_replies(sdk)?;
         while let Ok(reply) = self.rx.try_recv() {
             let Some(key) = self.keys.get_mut(&reply.context) else {
                 continue;
@@ -1891,6 +2508,7 @@ impl Plugin for Home {
             self.draw(&ctx, sdk)?;
         }
         self.brightness_dispatch();
+        self.cycle_dispatch();
         let contexts: Vec<String> = self.keys.keys().cloned().collect();
         for ctx in contexts {
             let Some(key) = self.keys.get(&ctx) else {
@@ -3778,5 +4396,294 @@ mod tests {
             attributes: json!({"brightness": 200}),
         }));
         assert_eq!(c.step(at(t0, 0), with_attr), vec![Out::State(Some(true))]);
+    }
+
+    // ------------------------------------------------------------ tests Cycle
+
+    #[test]
+    fn cycle_exact_payloads_for_all_sources() {
+        assert_eq!(
+            cycle_call(CycleSource::Select, "select.neon_scene", "Neon world"),
+            Ok((
+                "/api/services/select/select_option",
+                json!({"entity_id": "select.neon_scene", "option": "Neon world"})
+            ))
+        );
+        assert_eq!(
+            cycle_call(
+                CycleSource::Select,
+                "input_select.mode_neon",
+                "Iceland blue"
+            ),
+            Ok((
+                "/api/services/input_select/select_option",
+                json!({"entity_id": "input_select.mode_neon", "option": "Iceland blue"})
+            ))
+        );
+        assert_eq!(
+            cycle_call(CycleSource::LightEffects, "light.ecran_pc", "Aurora"),
+            Ok((
+                "/api/services/light/turn_on",
+                json!({"entity_id": "light.ecran_pc", "effect": "Aurora"})
+            ))
+        );
+        assert_eq!(
+            cycle_call(CycleSource::ScriptsScenes, "", "script.veilleuse_anneau"),
+            Ok((
+                "/api/services/script/turn_on",
+                json!({"entity_id": "script.veilleuse_anneau"})
+            ))
+        );
+        assert_eq!(
+            cycle_call(CycleSource::ScriptsScenes, "", "scene.salon_soiree"),
+            Ok((
+                "/api/services/scene/turn_on",
+                json!({"entity_id": "scene.salon_soiree"})
+            ))
+        );
+        assert!(cycle_call(CycleSource::Select, "light.neon", "A").is_err());
+        assert!(cycle_call(CycleSource::LightEffects, "select.a", "A").is_err());
+        assert!(cycle_call(CycleSource::ScriptsScenes, "", "light.neon").is_err());
+    }
+
+    #[test]
+    fn cycle_next_prev_wrap_and_no_wrap() {
+        assert_eq!(cycle_next_index(None, 3, CycleMode::Next, true, 0), Some(0));
+        assert_eq!(
+            cycle_next_index(Some(0), 3, CycleMode::Next, true, 0),
+            Some(1)
+        );
+        assert_eq!(
+            cycle_next_index(Some(2), 3, CycleMode::Next, true, 0),
+            Some(0)
+        );
+        assert_eq!(
+            cycle_next_index(Some(2), 3, CycleMode::Next, false, 0),
+            Some(2)
+        );
+
+        assert_eq!(cycle_next_index(None, 3, CycleMode::Prev, true, 0), Some(2));
+        assert_eq!(
+            cycle_next_index(Some(2), 3, CycleMode::Prev, true, 0),
+            Some(1)
+        );
+        assert_eq!(
+            cycle_next_index(Some(0), 3, CycleMode::Prev, true, 0),
+            Some(2)
+        );
+        assert_eq!(
+            cycle_next_index(Some(0), 3, CycleMode::Prev, false, 0),
+            Some(0)
+        );
+        assert_eq!(cycle_next_index(None, 0, CycleMode::Next, true, 0), None);
+    }
+
+    #[test]
+    fn cycle_random_never_repeats_current() {
+        for len in [2usize, 3, 5, 44] {
+            for cur in 0..len {
+                for seed in 0..50u64 {
+                    let next = cycle_next_index(Some(cur), len, CycleMode::Random, true, seed)
+                        .expect("index");
+                    assert!(next < len);
+                    assert_ne!(next, cur, "random ne doit jamais répéter l'élément courant");
+                }
+            }
+        }
+        assert_eq!(
+            cycle_next_index(Some(0), 1, CycleMode::Random, true, 7),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn cycle_resync_live_state_and_unknown_fallback() {
+        let settings = json!({
+            "source": "select",
+            "entity": "input_select.mode_neon",
+            "items": ["Fixe", "Iceland blue", "Neon world"],
+            "mode": "next",
+            "wrap": true
+        });
+        let mut state = CycleState::default();
+        // 1) État HA réel sur "Iceland blue" (index 1) -> avance à "Neon world" (index 2)
+        let live_1 = Entity {
+            state: "Iceland blue".into(),
+            attributes: json!({"options": ["Fixe", "Iceland blue", "Neon world"]}),
+        };
+        let p1 = state
+            .press(&settings, &|_| Some(Some(live_1.clone())), &[], 1)
+            .expect("press 1");
+        assert_eq!(p1.item, "Neon world");
+        assert_eq!(p1.index, 2);
+        assert_eq!(p1.path, "/api/services/input_select/select_option");
+        assert_eq!(
+            p1.body,
+            json!({"entity_id": "input_select.mode_neon", "option": "Neon world"})
+        );
+        // Terminer le vol
+        let _ = state.take_send();
+        state.complete(Instant::now(), Ok(())).expect("ok");
+
+        // 2) État HA inconnu (cas select.neon_scene = "unknown") -> repart de l'index mémorisé (2) -> boucle à 0
+        let live_unknown = Entity {
+            state: "unknown".into(),
+            attributes: json!({"options": ["Fixe", "Iceland blue", "Neon world"]}),
+        };
+        let p2 = state
+            .press(&settings, &|_| Some(Some(live_unknown.clone())), &[], 2)
+            .expect("press 2");
+        assert_eq!(p2.item, "Fixe");
+        assert_eq!(p2.index, 0);
+
+        // 3) Resync sur light.effect
+        let light_settings = json!({
+            "source": "light_effects",
+            "entity": "light.ecran_pc",
+            "mode": "next"
+        });
+        let light_live = Entity {
+            state: "on".into(),
+            attributes: json!({"effect_list": ["Aurora", "Sunset", "Party"], "effect": "Sunset"}),
+        };
+        let mut lstate = CycleState::default();
+        let lp = lstate
+            .press(&light_settings, &|_| Some(Some(light_live.clone())), &[], 1)
+            .expect("light press");
+        assert_eq!(lp.item, "Party");
+        assert_eq!(lp.path, "/api/services/light/turn_on");
+        assert_eq!(
+            lp.body,
+            json!({"entity_id": "light.ecran_pc", "effect": "Party"})
+        );
+    }
+
+    #[test]
+    fn cycle_empty_list_errors_and_disappeared_items_skipped() {
+        let select_live = Entity {
+            state: "A".into(),
+            attributes: json!({"options": ["A", "C"]}),
+        };
+        // Liste explicitement vide -> erreur (alerte)
+        let empty_explicit = json!({
+            "source": "select",
+            "entity": "select.neon_scene",
+            "items": []
+        });
+        assert_eq!(
+            resolve_cycle(&empty_explicit, &|_| Some(Some(select_live.clone())), &[]),
+            Err("Liste vide")
+        );
+
+        // Tous les éléments ont disparu de HA -> erreur (alerte)
+        let all_gone = json!({
+            "source": "select",
+            "entity": "select.neon_scene",
+            "items": ["B", "D"]
+        });
+        assert_eq!(
+            resolve_cycle(&all_gone, &|_| Some(Some(select_live.clone())), &[]),
+            Err("Liste vide")
+        );
+
+        // Élément disparu ("B") ignoré proprement, ordre utilisateur préservé
+        let partial = json!({
+            "source": "select",
+            "entity": "select.neon_scene",
+            "items": ["C", "B", "A"]
+        });
+        let res =
+            resolve_cycle(&partial, &|_| Some(Some(select_live.clone())), &[]).expect("partial");
+        let vals: Vec<&str> = res.items.iter().map(|i| i.value.as_str()).collect();
+        assert_eq!(vals, vec!["C", "A"]);
+        assert_eq!(res.live_index, Some(1));
+
+        // Scripts / scènes : élément disparu ignoré proprement
+        let script_settings = json!({
+            "source": "scripts_scenes",
+            "items": ["script.one", "scene.gone", "scene.two"]
+        });
+        let lookup = |id: &str| match id {
+            "script.one" => Some(Some(Entity {
+                state: "off".into(),
+                attributes: json!({"friendly_name": "Script Un"}),
+            })),
+            "scene.two" => Some(Some(Entity {
+                state: "scening".into(),
+                attributes: json!({"friendly_name": "Scène Deux"}),
+            })),
+            _ => Some(None),
+        };
+        let sres = resolve_cycle(&script_settings, &lookup, &[]).expect("scripts");
+        assert_eq!(sres.items.len(), 2);
+        assert_eq!(sres.items[0].value, "script.one");
+        assert_eq!(sres.items[0].label, "Script Un");
+        assert_eq!(sres.items[1].value, "scene.two");
+        assert_eq!(sres.items[1].label, "Scène Deux");
+    }
+
+    #[test]
+    fn cycle_coalescing_in_flight_and_bounded_429_backoff() {
+        let settings = json!({
+            "source": "select",
+            "entity": "select.neon_scene",
+            "items": ["T1", "T2", "T3", "T4"],
+            "mode": "next",
+            "wrap": true
+        });
+        let live = Entity {
+            state: "T1".into(),
+            attributes: json!({"options": ["T1", "T2", "T3", "T4"]}),
+        };
+        let lookup = |_: &str| Some(Some(live.clone()));
+        let t0 = Instant::now();
+        let mut st = CycleState::default();
+        st.next_send = t0;
+
+        // 1er appui -> T2, lancé en vol
+        let p1 = st.press(&settings, &lookup, &[], 1).expect("p1");
+        assert_eq!(p1.item, "T2");
+        assert!(st.can_send(t0));
+        let req1 = st.take_send().expect("req1");
+        assert_eq!(req1.1["option"], "T2");
+        assert!(!st.can_send(t0), "une seule requête en vol");
+
+        // 2 appuis rapides pendant le vol -> coalescés vers T4 (T3 sauté)
+        let p2 = st.press(&settings, &lookup, &[], 2).expect("p2");
+        assert_eq!(p2.item, "T3");
+        let p3 = st.press(&settings, &lookup, &[], 3).expect("p3");
+        assert_eq!(p3.item, "T4");
+        assert!(!st.can_send(t0), "toujours en vol");
+
+        // Fin du 1er vol -> T4 est immédiatement prêt à partir
+        st.complete(t0, Ok(())).expect("ok1");
+        assert!(st.can_send(t0));
+        let req2 = st.take_send().expect("req2");
+        assert_eq!(req2.1["option"], "T4");
+
+        // Backoff borné sur 429 (250ms, 500ms, 1000ms, puis erreur au 4e)
+        st.complete(t0, Err("Trop de requêtes")).expect("retry 1");
+        assert!(!st.can_send(t0 + Duration::from_millis(200)));
+        assert!(st.can_send(t0 + Duration::from_millis(250)));
+        let _ = st.take_send();
+        st.complete(t0 + Duration::from_millis(250), Err("Trop de requêtes"))
+            .expect("retry 2");
+        assert!(!st.can_send(t0 + Duration::from_millis(700)));
+        assert!(st.can_send(t0 + Duration::from_millis(750)));
+        let _ = st.take_send();
+        st.complete(t0 + Duration::from_millis(750), Err("Trop de requêtes"))
+            .expect("retry 3");
+        let _ = st.take_send();
+        assert_eq!(
+            st.complete(t0 + Duration::from_millis(1800), Err("Trop de requêtes")),
+            Err("Trop de requêtes")
+        );
+        assert!(st.pending.is_none());
+    }
+
+    #[test]
+    fn cycle_truncate_label_handles_unicode() {
+        assert_eq!(truncate_label("Neon world", 16), "Neon world");
+        assert_eq!(truncate_label("Soirée d'été lumineuse", 10), "Soirée d'…");
     }
 }
