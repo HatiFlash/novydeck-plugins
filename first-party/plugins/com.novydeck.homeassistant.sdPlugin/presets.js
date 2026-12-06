@@ -171,6 +171,7 @@
     service: 'com.novydeck.homeassistant.service',
     brightness: 'com.novydeck.homeassistant.brightness',
     color_temp: 'com.novydeck.homeassistant.color_temp',
+    cycle: 'com.novydeck.homeassistant.cycle',
     scene: 'com.novydeck.homeassistant.scene',
     scenes_folder: 'com.novydeck.homeassistant.scenes_folder',
   };
@@ -180,19 +181,22 @@
       : action === ACTIONS.state ? 'state'
       : action === ACTIONS.brightness ? 'brightness'
       : action === ACTIONS.color_temp ? 'color_temp'
+      : action === ACTIONS.cycle ? 'cycle'
       : action === ACTIONS.scene ? 'scene'
       : action === ACTIONS.scenes_folder ? 'scenes_folder'
       : 'service';
     const isScene = kind === 'scene' || kind === 'scenes_folder';
     const isBrightness = kind === 'brightness';
     const isColorTemp = kind === 'color_temp';
-    const isDedicated = isScene || isBrightness || isColorTemp;
+    const isCycle = kind === 'cycle';
+    const isDedicated = isScene || isBrightness || isColorTemp || isCycle;
     return {
       kind,
       autoCard: kind === 'auto',
       serviceCard: kind !== 'auto' && !isDedicated,
       brightnessCard: isBrightness,
       colorTempCard: isColorTemp,
+      cycleCard: isCycle,
       sceneCard: isScene,
       entitiesCard: !isDedicated,
       target: kind !== 'auto' && !isDedicated,
@@ -200,6 +204,7 @@
         : kind === 'state' ? 'stateTitle'
         : kind === 'brightness' ? 'brightnessTitle'
         : kind === 'color_temp' ? 'tempTitle'
+        : kind === 'cycle' ? 'cycleTitle'
         : kind === 'scene' ? 'sceneTitle'
         : kind === 'scenes_folder' ? 'scenesFolderTitle'
         : 'serviceTitle',
@@ -307,6 +312,91 @@
     if (prev && typeof prev === 'object') {
       if (typeof prev.min_k === 'number' && Number.isInteger(prev.min_k) && prev.min_k > 0) out.min_k = prev.min_k;
       if (typeof prev.max_k === 'number' && Number.isInteger(prev.max_k) && prev.max_k > 0) out.max_k = prev.max_k;
+    }
+    return out;
+  }
+
+  const CYCLE_SOURCES = Object.freeze(['select', 'light_effects', 'scripts_scenes']);
+  const CYCLE_MODES = Object.freeze(['next', 'prev', 'random']);
+  const CYCLE_MAX_ITEMS = 200;
+  function cycleAvailableItems(source, entityId, entities) {
+    if (!Array.isArray(entities)) return [];
+    if (source === 'select' || source === 'light_effects') {
+      const id = typeof entityId === 'string' ? entityId.trim() : '';
+      const dom = domainOf(id);
+      const domOk = source === 'select' ? (dom === 'select' || dom === 'input_select') : dom === 'light';
+      if (!id || !domOk) return [];
+      const ent = findEntity(entities, id);
+      if (!ent) return [];
+      const st = typeof ent.state === 'string' ? ent.state.trim().toLowerCase() : '';
+      if (st === 'unavailable') return [];
+      const raw = extractStringList(ent, source === 'select' ? 'options' : 'effect_list');
+      const seen = new Set();
+      const out = [];
+      for (const v of raw) {
+        if (seen.has(v)) continue;
+        seen.add(v);
+        out.push({ value: v, label: v });
+        if (out.length >= CYCLE_MAX_ITEMS) break;
+      }
+      return out;
+    }
+    if (source === 'scripts_scenes') {
+      const matched = entities
+        .filter((e) => {
+          if (!e || typeof e.id !== 'string') return false;
+          const dom = domainOf(e.id);
+          if (dom !== 'script' && dom !== 'scene') return false;
+          const st = typeof e.state === 'string' ? e.state.trim().toLowerCase() : '';
+          return st !== 'unavailable';
+        })
+        .slice()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      return matched.slice(0, CYCLE_MAX_ITEMS).map((e) => ({
+        value: e.id,
+        label: typeof e.name === 'string' && e.name ? e.name : e.id,
+      }));
+    }
+    return [];
+  }
+  function buildCycleSettings(prev, source, entity, items, mode, wrap) {
+    if (!CYCLE_SOURCES.includes(source)) return null;
+    const resolvedMode = mode === undefined
+      ? (prev && typeof prev === 'object' && CYCLE_MODES.includes(prev.mode) ? prev.mode : 'next')
+      : (CYCLE_MODES.includes(mode) ? mode : null);
+    if (!resolvedMode) return null;
+    const resolvedWrap = wrap === undefined
+      ? !(prev && typeof prev === 'object' && prev.wrap === false)
+      : Boolean(wrap);
+    const out = Object.assign({}, prev && typeof prev === 'object' ? prev : {});
+    out.source = source;
+    out.mode = resolvedMode;
+    out.wrap = resolvedWrap;
+    if (source === 'select' || source === 'light_effects') {
+      const id = typeof entity === 'string' ? entity.trim() : '';
+      const re = source === 'select' ? /^(select|input_select)\.[a-z0-9_]+$/ : /^light\.[a-z0-9_]+$/;
+      if (!re.test(id)) return null;
+      out.entity = id;
+    } else {
+      delete out.entity;
+    }
+    if (items === undefined || items === null) {
+      delete out.items;
+    } else if (Array.isArray(items)) {
+      const clean = [];
+      const seen = new Set();
+      for (const raw of items) {
+        if (typeof raw !== 'string' || !raw || raw.length > 128) continue;
+        if (source === 'scripts_scenes' && !/^(script|scene)\.[a-z0-9_]+$/.test(raw)) continue;
+        if (seen.has(raw)) continue;
+        seen.add(raw);
+        clean.push(raw);
+        if (clean.length >= CYCLE_MAX_ITEMS) break;
+      }
+      if (!clean.length) return null;
+      out.items = clean;
+    } else {
+      return null;
     }
     return out;
   }
@@ -472,9 +562,9 @@
   }
 
   const api = {
-    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, COLOR_TEMP_DEFAULT_STEP, COLOR_TEMP_MIN_STEP, COLOR_TEMP_MAX_STEP, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
+    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, COLOR_TEMP_DEFAULT_STEP, COLOR_TEMP_MIN_STEP, COLOR_TEMP_MAX_STEP, CYCLE_SOURCES, CYCLE_MODES, CYCLE_MAX_ITEMS, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
     domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
-    brightnessPercent, lightColorTempInfo, buildBrightnessSettings, buildColorTempSettings,
+    brightnessPercent, lightColorTempInfo, buildBrightnessSettings, buildColorTempSettings, cycleAvailableItems, buildCycleSettings,
     isEntityAvailable, listScenesByPrefix, resolveSceneSource, buildSceneCommand, paginateItems,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
