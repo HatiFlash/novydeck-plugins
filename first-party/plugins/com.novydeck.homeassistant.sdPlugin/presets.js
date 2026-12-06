@@ -615,11 +615,133 @@
     };
   }
 
+  /** Détecte les entités de segments LED (ex. light.g2m_ecran_pc_segment_11 ou « Segment 11 ») à masquer dans l'inspecteur. */
+  function isSegmentEntity(entity) {
+    if (!entity || typeof entity !== 'object') return false;
+    const id = typeof entity.id === 'string' ? entity.id.toLowerCase() : '';
+    const name = typeof entity.name === 'string' ? entity.name : '';
+    if (id.includes('_segment_')) return true;
+    if (/\bsegment\s+\d+\b/i.test(name)) return true;
+    return false;
+  }
+
+  function rawStringList(entity, key) {
+    if (!entity || typeof entity !== 'object') return [];
+    const raw = Array.isArray(entity[key])
+      ? entity[key]
+      : (entity.attributes && Array.isArray(entity.attributes[key]) ? entity.attributes[key] : []);
+    const out = [];
+    const seen = new Set();
+    for (const v of raw) {
+      if (typeof v !== 'string' || !v || v.length > 128 || seen.has(v)) continue;
+      seen.add(v);
+      out.push(v);
+    }
+    return out;
+  }
+
+  /** Retrouve les sélecteurs (select.* du même appareil et input_select.* associés) d'une lumière. */
+  function lightDeviceSelectors(lightEntity, entities) {
+    const list = Array.isArray(entities) ? entities : [];
+    if (!lightEntity || domainOf(lightEntity.id) !== 'light') {
+      return { linkedInputSelects: [], sameDeviceSelects: [] };
+    }
+    const devId = typeof lightEntity.device_id === 'string' && lightEntity.device_id.trim() ? lightEntity.device_id.trim() : '';
+    const dot = lightEntity.id.indexOf('.');
+    const lightSlug = dot >= 0 ? lightEntity.id.slice(dot + 1).toLowerCase() : '';
+    const stopTokens = new Set(['light', 'led', 'lamp', 'lampe', 'lumiere', 'mode', 'scene', 'g2m']);
+    const lightTokens = lightSlug.split('_').filter((t) => t.length >= 4 && !stopTokens.has(t));
+
+    const sameDeviceSelects = list.filter((e) => {
+      if (!e || domainOf(e.id) !== 'select') return false;
+      if (!isEntityAvailable(e, true)) return false;
+      if (!rawStringList(e, 'options').length) return false;
+      if (devId && typeof e.device_id === 'string' && e.device_id.trim() === devId) return true;
+      if (!devId && lightSlug) {
+        const sDot = e.id.indexOf('.');
+        const sSlug = sDot >= 0 ? e.id.slice(sDot + 1).toLowerCase() : '';
+        if (sSlug.startsWith(lightSlug + '_')) return true;
+      }
+      return false;
+    }).sort((a, b) => {
+      const aScene = a.id.toLowerCase().includes('scene') ? 0 : 1;
+      const bScene = b.id.toLowerCase().includes('scene') ? 0 : 1;
+      if (aScene !== bScene) return aScene - bScene;
+      return a.id.localeCompare(b.id);
+    });
+
+    const deviceOpts = new Set();
+    for (const s of sameDeviceSelects) {
+      for (const o of rawStringList(s, 'options')) deviceOpts.add(o);
+    }
+
+    const linkedInputSelects = list.filter((e) => {
+      if (!e || domainOf(e.id) !== 'input_select') return false;
+      if (!isEntityAvailable(e, true)) return false;
+      const opts = rawStringList(e, 'options');
+      if (!opts.length) return false;
+      const sDot = e.id.indexOf('.');
+      const slug = sDot >= 0 ? e.id.slice(sDot + 1).toLowerCase() : '';
+      const slugTokens = new Set(slug.split('_').filter((t) => t.length >= 4));
+      const exactSlugMatch = !!lightSlug && (slug === 'mode_' + lightSlug || slug === lightSlug + '_mode' || slug === lightSlug + '_scene' || slug.endsWith('_' + lightSlug));
+      const tokenMatch = lightTokens.some((t) => slugTokens.has(t));
+      if (!exactSlugMatch && !tokenMatch) return false;
+      if (exactSlugMatch) return true;
+      if (deviceOpts.size > 0) {
+        let overlap = 0;
+        for (const o of opts) {
+          if (deviceOpts.has(o)) overlap++;
+          if (overlap >= 3) return true;
+        }
+      }
+      return false;
+    }).sort((a, b) => a.id.localeCompare(b.id));
+
+    return { linkedInputSelects, sameDeviceSelects };
+  }
+
+  /** Liste fusionnée des scènes/effets d'une lumière et de son appareil, avec cible (kind, entity) par choix. */
+  function lightDeviceScenes(lightEntity, entities) {
+    if (!lightEntity || domainOf(lightEntity.id) !== 'light') return [];
+    const { linkedInputSelects, sameDeviceSelects } = lightDeviceSelectors(lightEntity, entities);
+    const out = [];
+    const seen = new Set();
+    const add = (value, kind, entity) => {
+      if (seen.has(value)) return;
+      seen.add(value);
+      out.push({ value, kind, entity });
+    };
+    for (const sel of linkedInputSelects) {
+      for (const o of rawStringList(sel, 'options')) add(o, 'select_option', sel.id);
+    }
+    for (const ef of rawStringList(lightEntity, 'effect_list')) {
+      add(ef, 'light_effect', lightEntity.id);
+    }
+    for (const sel of sameDeviceSelects) {
+      for (const o of rawStringList(sel, 'options')) add(o, 'select_option', sel.id);
+    }
+    return out;
+  }
+
+  /** Détermine la cible principale (select/input_select ou light) pour dossier/cycle à partir d'une lumière. */
+  function primaryLightSceneTarget(lightEntity, entities) {
+    if (!lightEntity || domainOf(lightEntity.id) !== 'light') return null;
+    const { linkedInputSelects, sameDeviceSelects } = lightDeviceSelectors(lightEntity, entities);
+    const lightEffects = rawStringList(lightEntity, 'effect_list');
+    if (linkedInputSelects.length && rawStringList(linkedInputSelects[0], 'options').length > lightEffects.length) {
+      return { kind: 'select_option', cycleSource: 'select', entity: linkedInputSelects[0].id };
+    }
+    if (sameDeviceSelects.length && rawStringList(sameDeviceSelects[0], 'options').length > lightEffects.length) {
+      return { kind: 'select_option', cycleSource: 'select', entity: sameDeviceSelects[0].id };
+    }
+    return { kind: 'light_effect', cycleSource: 'light_effects', entity: lightEntity.id };
+  }
+
   const api = {
     TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, COLOR_TEMP_DEFAULT_STEP, COLOR_TEMP_MIN_STEP, COLOR_TEMP_MAX_STEP, CYCLE_SOURCES, CYCLE_MODES, CYCLE_MAX_ITEMS, SCENE_KINDS, FOLDER_FAVORITES_MODES, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
     domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
     brightnessPercent, lightColorTempInfo, buildBrightnessSettings, buildColorTempSettings, cycleAvailableItems, buildCycleSettings,
-    isEntityAvailable, listScenesByPrefix, applyFolderFavorites, resolveSceneSource, buildSceneCommand, paginateItems,
+    isEntityAvailable, isSegmentEntity, lightDeviceSelectors, lightDeviceScenes, primaryLightSceneTarget, listScenesByPrefix, applyFolderFavorites, resolveSceneSource, buildSceneCommand, paginateItems,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HAPresets = api;

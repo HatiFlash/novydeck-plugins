@@ -171,12 +171,34 @@ pub fn states_of(result: &Value) -> HashMap<String, Entity> {
         .map(|xs| xs.iter().filter_map(entity_of).collect())
         .unwrap_or_default()
 }
+pub fn registry_devices_of(result: &Value) -> HashMap<String, String> {
+    result
+        .get("entities")
+        .and_then(Value::as_array)
+        .map(|xs| {
+            xs.iter()
+                .filter_map(|v| {
+                    let ei = v
+                        .get("ei")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())?;
+                    let di = v
+                        .get("di")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())?;
+                    Some((ei.to_owned(), di.to_owned()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 // ---------------------------------------------------------------- connexion
 
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 const SUBSCRIBE_ID: u64 = 1;
 const STATES_ID: u64 = 2;
+const REGISTRY_ID: u64 = 3;
 
 fn tcp(socket: &mut Socket) -> Option<&mut TcpStream> {
     match socket.get_mut() {
@@ -397,6 +419,7 @@ impl Status {
 pub struct Shared {
     pub status: Status,
     pub entities: HashMap<String, Entity>,
+    pub device_ids: HashMap<String, String>,
 }
 
 #[derive(Clone, Copy)]
@@ -455,6 +478,14 @@ impl Monitor {
         shared.status = Status::Connected;
         shared.entities.insert(id.to_owned(), entity);
     }
+    /// Associe un device_id à une entité dans le moniteur inerte pour les tests.
+    #[cfg(test)]
+    pub fn set_test_device_id(&self, id: &str, device_id: &str) {
+        let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        shared
+            .device_ids
+            .insert(id.to_owned(), device_id.to_owned());
+    }
     /// Remplace les réglages (None = désactivé). Aucun accès réseau côté appelant.
     pub fn configure(&self, settings: Option<Settings>) {
         let _ = self.tx.send(settings);
@@ -484,6 +515,10 @@ impl Monitor {
         list.sort_by(|a, b| a.0.cmp(&b.0));
         list
     }
+    /// Association entity_id → device_id (si fournie par le registre HA).
+    pub fn device_ids(&self) -> HashMap<String, String> {
+        self.read(|s| s.device_ids.clone())
+    }
 }
 
 fn update(shared: &Mutex<Shared>, f: impl FnOnce(&mut Shared)) {
@@ -508,8 +543,12 @@ fn session(
         json!({"id": SUBSCRIBE_ID, "type": "subscribe_events", "event_type": "state_changed"}),
     )?;
     send(&mut ws, json!({"id": STATES_ID, "type": "get_states"}))?;
+    send(
+        &mut ws,
+        json!({"id": REGISTRY_ID, "type": "config/entity_registry/list_for_display"}),
+    )?;
     set_timeout(&mut ws, timing.poll)?;
-    let mut next_id = STATES_ID + 1;
+    let mut next_id = REGISTRY_ID + 1;
     let mut last_rx = Instant::now();
     let mut last_ping = Instant::now();
     loop {
@@ -542,6 +581,17 @@ fn session(
                     update(shared, |s| {
                         s.entities = entities;
                         s.status = Status::Connected;
+                    });
+                }
+                Incoming::Result {
+                    id: REGISTRY_ID,
+                    success: true,
+                    result,
+                    ..
+                } => {
+                    let device_ids = registry_devices_of(&result);
+                    update(shared, |s| {
+                        s.device_ids = device_ids;
                     });
                 }
                 Incoming::Result {
@@ -597,6 +647,7 @@ fn run(rx: Receiver<Option<Settings>>, shared: Arc<Mutex<Shared>>, timing: Timin
                 };
                 // Un autre serveur ou un jeton différent : l'ancien cache n'a plus de sens.
                 s.entities.clear();
+                s.device_ids.clear();
             });
         }
     };
@@ -724,6 +775,26 @@ mod tests {
             states_of(&json!([{"entity_id":"a.b","state":"1","attributes":{}}, {"x":1}])).len(),
             1
         );
+    }
+    #[test]
+    fn registry_devices_only_accepts_nonempty_entity_and_device_ids() {
+        let devices = registry_devices_of(&json!({"entities": [
+            {"ei":"light.neon", "di":"device-neon"},
+            {"ei":"select.neon_scene", "di":"device-neon"},
+            {"ei":"scene.no_device", "di":null},
+            {"ei":"", "di":"device-empty"},
+            {"ei":"light.missing"}
+        ]}));
+        assert_eq!(devices.len(), 2);
+        assert_eq!(
+            devices.get("light.neon").map(String::as_str),
+            Some("device-neon")
+        );
+        assert_eq!(
+            devices.get("select.neon_scene").map(String::as_str),
+            Some("device-neon")
+        );
+        assert!(registry_devices_of(&json!({"entities":null})).is_empty());
     }
     #[test]
     fn backoff_grows_and_caps() {
