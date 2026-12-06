@@ -461,6 +461,17 @@ impl Monitor {
             shared: Arc::new(Mutex::new(Shared::default())),
         }
     }
+    /// Moniteur temps réel accéléré pour les tests avec serveur HA simulé.
+    #[cfg(test)]
+    pub fn spawn_fast() -> Self {
+        Self::spawn_with(Timing {
+            connect: Duration::from_secs(3),
+            keepalive: Duration::from_millis(300),
+            silence: Duration::from_secs(3),
+            poll: Duration::from_millis(20),
+            scale_ms: 20,
+        })
+    }
     fn spawn_with(timing: Timing) -> Self {
         let (tx, rx) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
