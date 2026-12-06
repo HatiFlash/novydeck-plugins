@@ -2,7 +2,7 @@
   "Name": "NovyDeck Home Assistant",
   "Description": "Home Assistant entity control, state and automatic state rule / Commande, état et règle d’état automatique Home Assistant",
   "Author": "NovyDeck",
-  "Version": "1.2.1",
+  "Version": "1.3.0",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-homeassistant.exe",
   "Icon": "images/plugin-icon",
@@ -16,6 +16,6 @@
     {"UUID":"com.novydeck.homeassistant.auto", "Name":"Automatic state", "Tooltip":"Automatic state rule (needs NovyDeck 0.19.1+) / Règle d’état automatique (NovyDeck 0.19.1+ requis)", "Icon":"images/state-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/state"},{"Image":"images/state"}]},
     {"UUID":"com.novydeck.homeassistant.brightness", "Name":"Brightness +/-", "Tooltip":"Adjust light brightness (click ±1%, hold to ramp) / Régler la luminosité (clic ±1 %, maintenir pour accélérer)", "Icon":"images/brightness-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/brightness"}]},
     {"UUID":"com.novydeck.homeassistant.scene", "Name":"Scene / effect", "Tooltip":"Activate a light effect, select option or scene / Activer un effet lumineux, une option ou une scène", "Icon":"images/scene-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/scene"}]},
-    {"UUID":"com.novydeck.homeassistant.scenes_folder", "Name":"Scenes folder", "Tooltip":"Dynamic folder of scenes or effects (requires upcoming NovyDeck version) / Dossier dynamique de scènes ou d’effets (requiert une nouvelle version de NovyDeck)", "Icon":"images/scenes_folder-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/scenes_folder"}]}
+    {"UUID":"com.novydeck.homeassistant.scenes_folder", "Name":"Scenes folder", "Tooltip":"Dynamic folder of scenes or effects (requires NovyDeck 0.20.0+) / Dossier dynamique de scènes ou d’effets (NovyDeck 0.20.0+ requis)", "Icon":"images/scenes_folder-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/scenes_folder"}]}
   ]
 }
