@@ -13,7 +13,7 @@ pub enum Media {
     Paused,
     Unknown,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Focus {
     None,
     Window {
@@ -21,6 +21,8 @@ pub enum Focus {
         monitor: Rect,
         exclusive: bool,
         media: Media,
+        /// Foreground executable path, when process lookup succeeds.
+        process: Option<String>,
     },
 }
 
@@ -44,13 +46,54 @@ pub struct Snapshot {
 /// Any condition `gamepad.recent_seconds < N` (with `N < 86400`) evaluates to `false`, not `unknown`.
 pub const GAMEPAD_IDLE_SENTINEL_SECONDS: f64 = 86_400.0;
 
+/// Global plugin preferences: executable basenames (case insensitive). Empty lists use defaults.
+#[derive(Clone, Debug)]
+pub struct ClassificationSettings {
+    pub non_games: Vec<String>,
+    pub games: Vec<String>,
+}
+impl Default for ClassificationSettings {
+    fn default() -> Self {
+        Self {
+            non_games: [
+                "chrome.exe",
+                "msedge.exe",
+                "firefox.exe",
+                "brave.exe",
+                "opera.exe",
+                "vivaldi.exe",
+                "vlc.exe",
+                "mpv.exe",
+                "wmplayer.exe",
+                "potplayer.exe",
+                "discord.exe",
+                "explorer.exe",
+                "applicationframehost.exe",
+                "shellexperiencehost.exe",
+                "steam.exe",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+            games: Vec::new(),
+        }
+    }
+}
+fn basename(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+
 #[derive(Default)]
 pub struct Observer {
     packets: [Option<u32>; 4],
     last_change: Option<u64>,
     last_tick: Option<u64>,
+    settings: ClassificationSettings,
 }
 impl Observer {
+    pub fn set_settings(&mut self, settings: ClassificationSettings) {
+        self.settings = settings;
+    }
     /// Clears cached controller history (e.g. on host reconnect or session invalidation).
     pub fn reset(&mut self) {
         self.packets = [None; 4];
@@ -96,7 +139,7 @@ impl Observer {
                 )
             }
         };
-        let (game, video) = classify(sensor.focus());
+        let (game, video) = classify_with_settings(sensor.focus(), &self.settings);
         Snapshot {
             idle,
             gamepad,
@@ -107,6 +150,13 @@ impl Observer {
 }
 
 pub fn classify(focus: Focus) -> (Option<bool>, Option<bool>) {
+    classify_with_settings(focus, &ClassificationSettings::default())
+}
+
+pub fn classify_with_settings(
+    focus: Focus,
+    settings: &ClassificationSettings,
+) -> (Option<bool>, Option<bool>) {
     match focus {
         Focus::None => (None, None),
         Focus::Window {
@@ -114,6 +164,7 @@ pub fn classify(focus: Focus) -> (Option<bool>, Option<bool>) {
             monitor,
             exclusive,
             media,
+            process,
         } => {
             let fullscreen = rect.left <= monitor.left + 2
                 && rect.top <= monitor.top + 2
@@ -124,13 +175,35 @@ pub fn classify(focus: Focus) -> (Option<bool>, Option<bool>) {
             if !fullscreen {
                 return (Some(false), Some(false));
             }
-            // Borderless fullscreen without application identity is not proof of game or video.
-            match (exclusive, media) {
-                (_, Media::Playing) => (None, Some(true)),
-                (true, Media::Paused) => (Some(true), Some(false)),
-                (true, Media::Unknown) => (Some(true), None),
-                _ => (None, None),
-            }
+            let game = process.as_deref().map(|name| {
+                let exe = basename(name);
+                if settings
+                    .games
+                    .iter()
+                    .any(|item| item.eq_ignore_ascii_case(exe))
+                {
+                    true
+                } else if settings
+                    .non_games
+                    .iter()
+                    .any(|item| item.eq_ignore_ascii_case(exe))
+                {
+                    false
+                } else {
+                    true
+                }
+            });
+            let game = if exclusive && game != Some(false) {
+                Some(true)
+            } else {
+                game
+            };
+            let video = match media {
+                Media::Playing => Some(true),
+                Media::Paused => Some(false),
+                Media::Unknown => None,
+            };
+            (game, video)
         }
     }
 }
@@ -151,7 +224,7 @@ mod tests {
             self.packets
         }
         fn focus(&mut self) -> Focus {
-            self.focus
+            self.focus.clone()
         }
     }
     fn mock() -> Mock {
@@ -198,6 +271,7 @@ mod tests {
             monitor: display,
             exclusive: false,
             media: Media::Unknown,
+            process: None,
         };
         assert_eq!(classify(window), (None, None));
         let video = Focus::Window {
@@ -205,6 +279,7 @@ mod tests {
             monitor: display,
             exclusive: false,
             media: Media::Playing,
+            process: None,
         };
         assert_eq!(classify(video), (None, Some(true)));
         let game = Focus::Window {
@@ -212,6 +287,7 @@ mod tests {
             monitor: display,
             exclusive: true,
             media: Media::Unknown,
+            process: None,
         };
         assert_eq!(classify(game), (Some(true), None));
         let normal = Focus::Window {
@@ -222,8 +298,79 @@ mod tests {
             monitor: display,
             exclusive: false,
             media: Media::Unknown,
+            process: None,
         };
         assert_eq!(classify(normal), (Some(false), Some(false)));
+    }
+
+    #[test]
+    fn fullscreen_identity_and_media_session_are_process_scoped() {
+        let monitor = Rect {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1080,
+        };
+        let browser = Focus::Window {
+            rect: monitor,
+            monitor,
+            exclusive: false,
+            media: Media::Paused,
+            process: Some("C:\\Program Files\\Google\\Chrome\\chrome.exe".into()),
+        };
+        assert_eq!(classify(browser), (Some(false), Some(false)));
+        let game = Focus::Window {
+            rect: monitor,
+            monitor,
+            exclusive: false,
+            media: Media::Unknown,
+            process: Some("game.exe".into()),
+        };
+        assert_eq!(classify(game), (Some(true), None));
+        let movie = Focus::Window {
+            rect: monitor,
+            monitor,
+            exclusive: false,
+            media: Media::Playing,
+            process: Some("chrome.exe".into()),
+        };
+        assert_eq!(classify(movie), (Some(false), Some(true)));
+    }
+
+    #[test]
+    fn settings_override_and_unknown_process_are_deterministic() {
+        let monitor = Rect {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+        let focus = |process: Option<&str>, exclusive| Focus::Window {
+            rect: monitor,
+            monitor,
+            exclusive,
+            media: Media::Paused,
+            process: process.map(str::to_owned),
+        };
+        let mut settings = ClassificationSettings::default();
+        settings.games.push("CHROME.EXE".into());
+        settings.non_games.push("game.exe".into());
+        assert_eq!(
+            classify_with_settings(focus(Some("chrome.exe"), false), &settings),
+            (Some(true), Some(false))
+        );
+        assert_eq!(
+            classify_with_settings(focus(Some("game.exe"), true), &settings),
+            (Some(false), Some(false))
+        );
+        assert_eq!(
+            classify_with_settings(focus(None, false), &settings),
+            (None, Some(false))
+        );
+        assert_eq!(
+            classify_with_settings(focus(None, true), &settings),
+            (Some(true), Some(false))
+        );
     }
 
     #[test]
