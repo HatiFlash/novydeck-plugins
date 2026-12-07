@@ -248,9 +248,9 @@
       "id": "com.novydeck.homeassistant",
       "name": "NovyDeck Home Assistant",
       "author": "NovyDeck",
-      "version": "1.3.1",
-      "description": "Control Home Assistant entities and groups, call services, display and automate states, adjust light brightness, activate scenes and browse a dynamic scenes folder.",
-      "description_fr": "Commandez les entités et groupes Home Assistant, appelez des services, affichez et automatisez les états, réglez la luminosité, activez des scènes et parcourez un dossier dynamique de scènes.",
+      "version": "1.4.0",
+      "description": "Control Home Assistant entities, states and groups, adjust light brightness and Kelvin, cycle themes, activate scenes and browse favourite options in a dynamic folder.",
+      "description_fr": "Commandez les entités, états et groupes Home Assistant, réglez luminosité et kelvins, parcourez les thèmes, activez les scènes et les options favorites dans un dossier dynamique.",
       "summary": "Home Assistant control and states",
       "summary_fr": "Commandes et états Home Assistant",
       "category": "smart-home",
@@ -275,6 +275,14 @@
         {
           "name": "Brightness +/-",
           "name_fr": "Luminosité +/-"
+        },
+        {
+          "name": "Color temperature +/-",
+          "name_fr": "Température +/-"
+        },
+        {
+          "name": "Cycle themes",
+          "name_fr": "Thème suivant / précédent / aléatoire"
         },
         {
           "name": "Scene / effect",

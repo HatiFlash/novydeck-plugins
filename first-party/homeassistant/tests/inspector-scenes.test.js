@@ -161,6 +161,32 @@ test('inspecteur scènes (Playwright DOM headless)', { skip: !pw }, async (t) =>
 
   if (SHOTS_DIR) fs.mkdirSync(SHOTS_DIR, { recursive: true });
 
+  await t.test('lumière : scènes fusionnées, cible par option, segments masqués et seul choix actif', async () => {
+    const entities = [
+      { id: 'light.neon', name: 'Néon', domain: 'light', state: 'on', device_id: 'dev-neon', effect_list: ['Scene', 'Music'] },
+      { id: 'select.neon_scene', name: 'Scènes néon', domain: 'select', state: 'unknown', device_id: 'dev-neon', options: ['Scene', 'Iceland blue', 'Glacier express'] },
+      { id: 'input_select.mode_neon', name: 'Mode néon', domain: 'input_select', state: 'Scene', options: ['Fixe', 'Scene', 'Iceland blue', 'Glacier express'] },
+      { id: 'light.other', name: 'Autre', domain: 'light', state: 'on', effect_list: ['Rainbow'] },
+      { id: 'light.neon_segment_11', name: 'Néon Segment 11', domain: 'light', state: 'on' },
+      { id: 'light.other_piece', name: 'Segment 12', domain: 'light', state: 'on' },
+    ];
+    const { context, page, getSetSettings } = await openInspector(browser, {
+      action: 'com.novydeck.homeassistant.scene', entities,
+    });
+    try {
+      assert.deepEqual(await page.locator('#sceneResults .result').evaluateAll(els => els.map(e => e.dataset.id)), ['light.neon', 'light.other']);
+      await page.locator('#sceneResults .result[data-id="light.neon"]').click();
+      assert.deepEqual(await page.locator('#sceneChoice option').evaluateAll(els => els.map(e => e.value).filter(Boolean)),
+        ['Fixe', 'Scene', 'Iceland blue', 'Glacier express', 'Music']);
+      assert.equal(await page.locator('#sceneResults .result.on').count(), 1);
+      assert.equal(await page.locator('#sceneResults .result[data-id="light.other"]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+      await page.selectOption('#sceneChoice', 'Iceland blue');
+      assert.deepEqual((await getSetSettings()).at(-1), { kind: 'select_option', entity: 'input_select.mode_neon', option: 'Iceland blue' });
+      await page.selectOption('#sceneChoice', 'Music');
+      assert.deepEqual((await getSetSettings()).at(-1), { kind: 'light_effect', entity: 'light.neon', effect: 'Music' });
+    } finally { await context.close(); }
+  });
+
   await t.test('scene : trois sources (effets lumière, sélecteur, scène HA), filtre nom+id, accents préservés', async () => {
     const { context, page, getSetSettings } = await openInspector(browser, {
       action: 'com.novydeck.homeassistant.scene',
@@ -213,6 +239,15 @@ test('inspecteur scènes (Playwright DOM headless)', { skip: !pw }, async (t) =>
         kind: 'select_option',
         entity: 'select.ambiance_salon',
         option: 'Cinéma',
+      });
+      // input_select.* également couvert avec ses options réelles
+      await page.locator('#sceneResults .result[data-id="input_select.mode_maison"]').click();
+      await page.selectOption('#sceneChoice', 'Nuit');
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+        option: 'Nuit',
       });
       if (SHOTS_DIR) {
         await page.screenshot({ path: path.join(SHOTS_DIR, '02-scene-select-option.png'), fullPage: true });
@@ -368,6 +403,84 @@ test('inspecteur scènes (Playwright DOM headless)', { skip: !pw }, async (t) =>
       assert.deepEqual(await svc.getSetSettings(), []);
     } finally {
       await svc.context.close();
+    }
+  });
+
+  await t.test('scenes_folder : source select/input_select, favoris cochés, ordre conservé et modes d’affichage', async () => {
+    const { context, page, getSetSettings } = await openInspector(browser, {
+      action: 'com.novydeck.homeassistant.scenes_folder',
+      settings: {},
+    });
+    try {
+      await page.selectOption('#sceneKind', 'select_option');
+      await page.locator('#sceneResults .result[data-id="input_select.mode_maison"]').click();
+      let saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+      });
+      assert.equal(await page.locator('#sceneFavoritesBox').isVisible(), true);
+      const modeTexts = await page.locator('#sceneFavoritesMode option').allTextContents();
+      assert.deepEqual(modeTexts, ['Tout', 'Favoris en premier', 'Favoris uniquement']);
+
+      // Cocher Nuit puis Présent, puis remonter Présent en premier
+      await page.locator('#sceneFavAvailable input[data-value="Nuit"]').check();
+      await page.locator('#sceneFavAvailable input[data-value="Présent"]').check();
+      await page.locator('#sceneFavOrder [data-value="Présent"] [data-move="up"]').click();
+      await page.selectOption('#sceneFavoritesMode', 'favorites_first');
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+        favorites: ['Présent', 'Nuit'],
+        favorites_mode: 'favorites_first',
+      });
+
+      // Basculer en « Favoris uniquement » -> aperçu réduit à 2 éléments
+      await page.selectOption('#sceneFavoritesMode', 'favorites_only');
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+        favorites: ['Présent', 'Nuit'],
+        favorites_mode: 'favorites_only',
+      });
+      assert.match(await page.locator('#scenePreview').textContent(), /2/);
+
+      // Vider les favoris -> revient à Tout et nettoie les champs favoris
+      await page.locator('#sceneFavClear').click();
+      saved = await getSetSettings();
+      assert.deepEqual(saved.at(-1), {
+        kind: 'select_option',
+        entity: 'input_select.mode_maison',
+      });
+    } finally {
+      await context.close();
+    }
+  });
+
+  await t.test('scenes_folder : favoris préservés hors ligne sans écriture implicite', async () => {
+    const existing = {
+      kind: 'select_option',
+      entity: 'input_select.mode_maison',
+      favorites: ['Nuit', 'Présent'],
+      favorites_mode: 'favorites_only',
+    };
+    const { context, page, getSetSettings } = await openInspector(browser, {
+      action: 'com.novydeck.homeassistant.scenes_folder',
+      settings: existing,
+      connected: false,
+      entities: [],
+      statusCode: 'reconnecting',
+    });
+    try {
+      assert.equal(await page.locator('#sceneFavoritesBox').isVisible(), true);
+      assert.equal(await page.locator('#sceneFavoritesMode').inputValue(), 'favorites_only');
+      assert.equal(await page.locator('#sceneFavoritesMode').isDisabled(), true);
+      assert.equal(await page.locator('#sceneFavOrder > div').count(), 2);
+      assert.deepEqual(await getSetSettings(), []);
+    } finally {
+      await context.close();
     }
   });
 });

@@ -170,6 +170,8 @@
     state: 'com.novydeck.homeassistant.state',
     service: 'com.novydeck.homeassistant.service',
     brightness: 'com.novydeck.homeassistant.brightness',
+    color_temp: 'com.novydeck.homeassistant.color_temp',
+    cycle: 'com.novydeck.homeassistant.cycle',
     scene: 'com.novydeck.homeassistant.scene',
     scenes_folder: 'com.novydeck.homeassistant.scenes_folder',
   };
@@ -178,23 +180,31 @@
       : action === ACTIONS.toggle ? 'toggle'
       : action === ACTIONS.state ? 'state'
       : action === ACTIONS.brightness ? 'brightness'
+      : action === ACTIONS.color_temp ? 'color_temp'
+      : action === ACTIONS.cycle ? 'cycle'
       : action === ACTIONS.scene ? 'scene'
       : action === ACTIONS.scenes_folder ? 'scenes_folder'
       : 'service';
     const isScene = kind === 'scene' || kind === 'scenes_folder';
     const isBrightness = kind === 'brightness';
-    const isDedicated = isScene || isBrightness;
+    const isColorTemp = kind === 'color_temp';
+    const isCycle = kind === 'cycle';
+    const isDedicated = isScene || isBrightness || isColorTemp || isCycle;
     return {
       kind,
       autoCard: kind === 'auto',
       serviceCard: kind !== 'auto' && !isDedicated,
       brightnessCard: isBrightness,
+      colorTempCard: isColorTemp,
+      cycleCard: isCycle,
       sceneCard: isScene,
       entitiesCard: !isDedicated,
       target: kind !== 'auto' && !isDedicated,
       title: kind === 'toggle' ? 'toggleTitle'
         : kind === 'state' ? 'stateTitle'
         : kind === 'brightness' ? 'brightnessTitle'
+        : kind === 'color_temp' ? 'tempTitle'
+        : kind === 'cycle' ? 'cycleTitle'
         : kind === 'scene' ? 'sceneTitle'
         : kind === 'scenes_folder' ? 'scenesFolderTitle'
         : 'serviceTitle',
@@ -277,10 +287,164 @@
     }
     return out;
   }
+  const COLOR_TEMP_DEFAULT_STEP = 100;
+  const COLOR_TEMP_MIN_STEP = 50;
+  const COLOR_TEMP_MAX_STEP = 1000;
+  function buildColorTempSettings(prev, entity, direction, step, hold) {
+    const id = typeof entity === 'string' ? entity.trim() : '';
+    if (!/^light\.[a-z0-9_]+$/.test(id)) return null;
+    const dir = direction === 'down' ? 'down' : direction === 'up' ? 'up' : null;
+    if (!dir) return null;
+    const rawStep = step === undefined
+      ? (prev && typeof prev === 'object' ? prev.step : COLOR_TEMP_DEFAULT_STEP)
+      : step;
+    let resolvedStep = COLOR_TEMP_DEFAULT_STEP;
+    if (rawStep !== undefined && rawStep !== null && String(rawStep).trim() !== '') {
+      const n = Number(rawStep);
+      if (!Number.isInteger(n) || n < COLOR_TEMP_MIN_STEP || n > COLOR_TEMP_MAX_STEP) return null;
+      resolvedStep = n;
+    }
+    const out = { entity: id, direction: dir, step: resolvedStep };
+    const resolvedHold = hold === undefined
+      ? !(prev && typeof prev === 'object' && prev.hold === false)
+      : Boolean(hold);
+    if (resolvedHold === false) out.hold = false;
+    if (prev && typeof prev === 'object') {
+      if (typeof prev.min_k === 'number' && Number.isInteger(prev.min_k) && prev.min_k > 0) out.min_k = prev.min_k;
+      if (typeof prev.max_k === 'number' && Number.isInteger(prev.max_k) && prev.max_k > 0) out.max_k = prev.max_k;
+    }
+    return out;
+  }
+
+  const CYCLE_SOURCES = Object.freeze(['select', 'light_effects', 'scripts_scenes']);
+  const CYCLE_MODES = Object.freeze(['next', 'prev', 'random']);
+  const CYCLE_MAX_ITEMS = 200;
+  function cycleAvailableItems(source, entityId, entities) {
+    if (!Array.isArray(entities)) return [];
+    if (source === 'select' || source === 'light_effects') {
+      const id = typeof entityId === 'string' ? entityId.trim() : '';
+      const dom = domainOf(id);
+      const domOk = source === 'select' ? (dom === 'select' || dom === 'input_select') : dom === 'light';
+      if (!id || !domOk) return [];
+      const ent = findEntity(entities, id);
+      if (!ent) return [];
+      const st = typeof ent.state === 'string' ? ent.state.trim().toLowerCase() : '';
+      if (st === 'unavailable') return [];
+      const raw = extractStringList(ent, source === 'select' ? 'options' : 'effect_list');
+      const seen = new Set();
+      const out = [];
+      for (const v of raw) {
+        if (seen.has(v)) continue;
+        seen.add(v);
+        out.push({ value: v, label: v });
+        if (out.length >= CYCLE_MAX_ITEMS) break;
+      }
+      return out;
+    }
+    if (source === 'scripts_scenes') {
+      const matched = entities
+        .filter((e) => {
+          if (!e || typeof e.id !== 'string') return false;
+          const dom = domainOf(e.id);
+          if (dom !== 'script' && dom !== 'scene') return false;
+          const st = typeof e.state === 'string' ? e.state.trim().toLowerCase() : '';
+          return st !== 'unavailable';
+        })
+        .slice()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      return matched.slice(0, CYCLE_MAX_ITEMS).map((e) => ({
+        value: e.id,
+        label: typeof e.name === 'string' && e.name ? e.name : e.id,
+      }));
+    }
+    return [];
+  }
+  function buildCycleSettings(prev, source, entity, items, mode, wrap) {
+    if (!CYCLE_SOURCES.includes(source)) return null;
+    const resolvedMode = mode === undefined
+      ? (prev && typeof prev === 'object' && CYCLE_MODES.includes(prev.mode) ? prev.mode : 'next')
+      : (CYCLE_MODES.includes(mode) ? mode : null);
+    if (!resolvedMode) return null;
+    const resolvedWrap = wrap === undefined
+      ? !(prev && typeof prev === 'object' && prev.wrap === false)
+      : Boolean(wrap);
+    const out = Object.assign({}, prev && typeof prev === 'object' ? prev : {});
+    out.source = source;
+    out.mode = resolvedMode;
+    out.wrap = resolvedWrap;
+    if (source === 'select' || source === 'light_effects') {
+      const id = typeof entity === 'string' ? entity.trim() : '';
+      const re = source === 'select' ? /^(select|input_select)\.[a-z0-9_]+$/ : /^light\.[a-z0-9_]+$/;
+      if (!re.test(id)) return null;
+      out.entity = id;
+    } else {
+      delete out.entity;
+    }
+    if (items === undefined || items === null) {
+      delete out.items;
+    } else if (Array.isArray(items)) {
+      const clean = [];
+      const seen = new Set();
+      for (const raw of items) {
+        if (typeof raw !== 'string' || !raw || raw.length > 128) continue;
+        if (source === 'scripts_scenes' && !/^(script|scene)\.[a-z0-9_]+$/.test(raw)) continue;
+        if (seen.has(raw)) continue;
+        seen.add(raw);
+        clean.push(raw);
+        if (clean.length >= CYCLE_MAX_ITEMS) break;
+      }
+      if (!clean.length) return null;
+      out.items = clean;
+    } else {
+      return null;
+    }
+    return out;
+  }
 
   const SCENE_KINDS = Object.freeze(['light_effect', 'select_option', 'scene']);
+  const FOLDER_FAVORITES_MODES = Object.freeze(['all', 'favorites_first', 'favorites_only']);
   const FOLDER_MAX_ITEMS = 200;
   const FOLDER_DEFAULT_PAGE_SIZE = 12;
+
+  function applyFolderFavorites(items, favorites, mode) {
+    const list = Array.isArray(items) ? items : [];
+    const favs = [];
+    const seenFav = new Set();
+    if (Array.isArray(favorites)) {
+      for (const raw of favorites) {
+        if (typeof raw !== 'string' || !raw || raw.length > 128) continue;
+        if (seenFav.has(raw)) continue;
+        seenFav.add(raw);
+        favs.push(raw);
+        if (favs.length >= FOLDER_MAX_ITEMS) break;
+      }
+    }
+    const resolvedMode = FOLDER_FAVORITES_MODES.includes(mode)
+      ? mode
+      : (favs.length > 0 ? 'favorites_only' : 'all');
+    let out = list;
+    if (resolvedMode === 'favorites_only') {
+      out = [];
+      for (const fav of favs) {
+        const match = list.find((it) => it && it.value === fav);
+        if (match) out.push(match);
+      }
+    } else if (resolvedMode === 'favorites_first') {
+      out = [];
+      const used = new Set();
+      for (const fav of favs) {
+        const idx = list.findIndex((it) => it && it.value === fav);
+        if (idx >= 0 && !used.has(idx)) {
+          used.add(idx);
+          out.push(list[idx]);
+        }
+      }
+      for (let i = 0; i < list.length; i += 1) {
+        if (!used.has(i)) out.push(list[i]);
+      }
+    }
+    return out.map((it, idx) => Object.assign({}, it, { id: String(idx) }));
+  }
 
   function isEntityAvailable(ent, connected = true) {
     if (connected === false || !ent || typeof ent !== 'object') return false;
@@ -349,9 +513,19 @@
       if (!ent) return fail('unknown_entity');
       if (!isEntityAvailable(ent, true)) return fail('unavailable');
       const values = extractStringList(ent, kind === 'light_effect' ? 'effect_list' : 'options');
-      const sliced = values.slice(0, max);
-      const items = sliced.map((val, idx) => ({ id: String(idx), label: val, value: val, entity: ent.id, kind }));
-      return { ok: true, writable: true, kind, entity: ent.id, items, total: values.length, truncated: values.length > max };
+      const curEffect = typeof ent.effect === 'string' ? ent.effect : (ent.attributes && typeof ent.attributes.effect === 'string' ? ent.attributes.effect : null);
+      const allItems = values.map((val, idx) => ({
+        id: String(idx),
+        label: val,
+        value: val,
+        entity: ent.id,
+        kind,
+        active: kind === 'select_option' ? val === ent.state : (ent.state.trim().toLowerCase() === 'on' && curEffect === val),
+      }));
+      const hasFav = Array.isArray(source.favorites) || typeof source.favorites_mode === 'string';
+      const ordered = hasFav ? applyFolderFavorites(allItems, source.favorites, source.favorites_mode) : allItems;
+      const sliced = ordered.slice(0, max).map((it, idx) => Object.assign({}, it, { id: String(idx) }));
+      return { ok: true, writable: true, kind, entity: ent.id, items: sliced, total: ordered.length, truncated: ordered.length > max };
     }
 
     if (kind === 'scene') {
@@ -377,15 +551,18 @@
       } else {
         return fail('missing_source');
       }
-      const sliced = matched.slice(0, max);
-      const items = sliced.map((e, idx) => ({
+      const allItems = matched.map((e, idx) => ({
         id: String(idx),
         label: typeof e.name === 'string' && e.name ? e.name : e.id,
         value: e.id,
         entity: e.id,
         kind: 'scene',
+        active: false,
       }));
-      return { ok: true, writable: true, kind: 'scene', items, total: matched.length, truncated: matched.length > max };
+      const hasFav = Array.isArray(source.favorites) || typeof source.favorites_mode === 'string';
+      const ordered = hasFav ? applyFolderFavorites(allItems, source.favorites, source.favorites_mode) : allItems;
+      const sliced = ordered.slice(0, max).map((it, idx) => Object.assign({}, it, { id: String(idx) }));
+      return { ok: true, writable: true, kind: 'scene', items: sliced, total: ordered.length, truncated: ordered.length > max };
     }
 
     return fail('invalid_kind');
@@ -438,11 +615,133 @@
     };
   }
 
+  /** Détecte les entités de segments LED (ex. light.g2m_ecran_pc_segment_11 ou « Segment 11 ») à masquer dans l'inspecteur. */
+  function isSegmentEntity(entity) {
+    if (!entity || typeof entity !== 'object') return false;
+    const id = typeof entity.id === 'string' ? entity.id.toLowerCase() : '';
+    const name = typeof entity.name === 'string' ? entity.name : '';
+    if (id.includes('_segment_')) return true;
+    if (/\bsegment\s+\d+\b/i.test(name)) return true;
+    return false;
+  }
+
+  function rawStringList(entity, key) {
+    if (!entity || typeof entity !== 'object') return [];
+    const raw = Array.isArray(entity[key])
+      ? entity[key]
+      : (entity.attributes && Array.isArray(entity.attributes[key]) ? entity.attributes[key] : []);
+    const out = [];
+    const seen = new Set();
+    for (const v of raw) {
+      if (typeof v !== 'string' || !v || v.length > 128 || seen.has(v)) continue;
+      seen.add(v);
+      out.push(v);
+    }
+    return out;
+  }
+
+  /** Retrouve les sélecteurs (select.* du même appareil et input_select.* associés) d'une lumière. */
+  function lightDeviceSelectors(lightEntity, entities) {
+    const list = Array.isArray(entities) ? entities : [];
+    if (!lightEntity || domainOf(lightEntity.id) !== 'light') {
+      return { linkedInputSelects: [], sameDeviceSelects: [] };
+    }
+    const devId = typeof lightEntity.device_id === 'string' && lightEntity.device_id.trim() ? lightEntity.device_id.trim() : '';
+    const dot = lightEntity.id.indexOf('.');
+    const lightSlug = dot >= 0 ? lightEntity.id.slice(dot + 1).toLowerCase() : '';
+    const stopTokens = new Set(['light', 'led', 'lamp', 'lampe', 'lumiere', 'mode', 'scene', 'g2m']);
+    const lightTokens = lightSlug.split('_').filter((t) => t.length >= 4 && !stopTokens.has(t));
+
+    const sameDeviceSelects = list.filter((e) => {
+      if (!e || domainOf(e.id) !== 'select') return false;
+      if (!isEntityAvailable(e, true)) return false;
+      if (!rawStringList(e, 'options').length) return false;
+      if (devId && typeof e.device_id === 'string' && e.device_id.trim() === devId) return true;
+      if (!devId && lightSlug) {
+        const sDot = e.id.indexOf('.');
+        const sSlug = sDot >= 0 ? e.id.slice(sDot + 1).toLowerCase() : '';
+        if (sSlug.startsWith(lightSlug + '_')) return true;
+      }
+      return false;
+    }).sort((a, b) => {
+      const aScene = a.id.toLowerCase().includes('scene') ? 0 : 1;
+      const bScene = b.id.toLowerCase().includes('scene') ? 0 : 1;
+      if (aScene !== bScene) return aScene - bScene;
+      return a.id.localeCompare(b.id);
+    });
+
+    const deviceOpts = new Set();
+    for (const s of sameDeviceSelects) {
+      for (const o of rawStringList(s, 'options')) deviceOpts.add(o);
+    }
+
+    const linkedInputSelects = list.filter((e) => {
+      if (!e || domainOf(e.id) !== 'input_select') return false;
+      if (!isEntityAvailable(e, true)) return false;
+      const opts = rawStringList(e, 'options');
+      if (!opts.length) return false;
+      const sDot = e.id.indexOf('.');
+      const slug = sDot >= 0 ? e.id.slice(sDot + 1).toLowerCase() : '';
+      const slugTokens = new Set(slug.split('_').filter((t) => t.length >= 4));
+      const exactSlugMatch = !!lightSlug && (slug === 'mode_' + lightSlug || slug === lightSlug + '_mode' || slug === lightSlug + '_scene' || slug.endsWith('_' + lightSlug));
+      const tokenMatch = lightTokens.some((t) => slugTokens.has(t));
+      if (!exactSlugMatch && !tokenMatch) return false;
+      if (exactSlugMatch) return true;
+      if (deviceOpts.size > 0) {
+        let overlap = 0;
+        for (const o of opts) {
+          if (deviceOpts.has(o)) overlap++;
+          if (overlap >= 3) return true;
+        }
+      }
+      return false;
+    }).sort((a, b) => a.id.localeCompare(b.id));
+
+    return { linkedInputSelects, sameDeviceSelects };
+  }
+
+  /** Liste fusionnée des scènes/effets d'une lumière et de son appareil, avec cible (kind, entity) par choix. */
+  function lightDeviceScenes(lightEntity, entities) {
+    if (!lightEntity || domainOf(lightEntity.id) !== 'light') return [];
+    const { linkedInputSelects, sameDeviceSelects } = lightDeviceSelectors(lightEntity, entities);
+    const out = [];
+    const seen = new Set();
+    const add = (value, kind, entity) => {
+      if (seen.has(value)) return;
+      seen.add(value);
+      out.push({ value, kind, entity });
+    };
+    for (const sel of linkedInputSelects) {
+      for (const o of rawStringList(sel, 'options')) add(o, 'select_option', sel.id);
+    }
+    for (const ef of rawStringList(lightEntity, 'effect_list')) {
+      add(ef, 'light_effect', lightEntity.id);
+    }
+    for (const sel of sameDeviceSelects) {
+      for (const o of rawStringList(sel, 'options')) add(o, 'select_option', sel.id);
+    }
+    return out;
+  }
+
+  /** Détermine la cible principale (select/input_select ou light) pour dossier/cycle à partir d'une lumière. */
+  function primaryLightSceneTarget(lightEntity, entities) {
+    if (!lightEntity || domainOf(lightEntity.id) !== 'light') return null;
+    const { linkedInputSelects, sameDeviceSelects } = lightDeviceSelectors(lightEntity, entities);
+    const lightEffects = rawStringList(lightEntity, 'effect_list');
+    if (linkedInputSelects.length && rawStringList(linkedInputSelects[0], 'options').length > lightEffects.length) {
+      return { kind: 'select_option', cycleSource: 'select', entity: linkedInputSelects[0].id };
+    }
+    if (sameDeviceSelects.length && rawStringList(sameDeviceSelects[0], 'options').length > lightEffects.length) {
+      return { kind: 'select_option', cycleSource: 'select', entity: sameDeviceSelects[0].id };
+    }
+    return { kind: 'light_effect', cycleSource: 'light_effects', entity: lightEntity.id };
+  }
+
   const api = {
-    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, SCENE_KINDS, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
+    TABLE, CUSTOM, GROUP, ACTIONS, GENERIC_TOGGLE, BRIGHTNESS_DIRECTIONS, BRIGHTNESS_MODES, DEFAULT_WHITE_KELVIN, COLOR_TEMP_DEFAULT_STEP, COLOR_TEMP_MIN_STEP, COLOR_TEMP_MAX_STEP, CYCLE_SOURCES, CYCLE_MODES, CYCLE_MAX_ITEMS, SCENE_KINDS, FOLDER_FAVORITES_MODES, FOLDER_MAX_ITEMS, FOLDER_DEFAULT_PAGE_SIZE,
     domainOf, forDomain, byId, first, serviceDomain, isEmpty, label, validate, build, match, toggleChoices, layout,
-    brightnessPercent, lightColorTempInfo, buildBrightnessSettings,
-    isEntityAvailable, listScenesByPrefix, resolveSceneSource, buildSceneCommand, paginateItems,
+    brightnessPercent, lightColorTempInfo, buildBrightnessSettings, buildColorTempSettings, cycleAvailableItems, buildCycleSettings,
+    isEntityAvailable, isSegmentEntity, lightDeviceSelectors, lightDeviceScenes, primaryLightSceneTarget, listScenesByPrefix, applyFolderFavorites, resolveSceneSource, buildSceneCommand, paginateItems,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HAPresets = api;
