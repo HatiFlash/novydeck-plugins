@@ -67,6 +67,7 @@ impl Default for ClassificationSettings {
                 "wmplayer.exe",
                 "potplayer.exe",
                 "discord.exe",
+                "notepad.exe",
                 "explorer.exe",
                 "applicationframehost.exe",
                 "shellexperiencehost.exe",
@@ -175,28 +176,25 @@ pub fn classify_with_settings(
             if !fullscreen {
                 return (Some(false), Some(false));
             }
-            let game = process.as_deref().map(|name| {
-                let exe = basename(name);
-                if settings
-                    .games
-                    .iter()
-                    .any(|item| item.eq_ignore_ascii_case(exe))
+            let game = match process.as_deref().map(basename) {
+                Some(exe)
+                    if settings
+                        .games
+                        .iter()
+                        .any(|item| item.eq_ignore_ascii_case(exe)) =>
                 {
-                    true
-                } else if settings
-                    .non_games
-                    .iter()
-                    .any(|item| item.eq_ignore_ascii_case(exe))
-                {
-                    false
-                } else {
-                    true
+                    Some(true)
                 }
-            });
-            let game = if exclusive && game != Some(false) {
-                Some(true)
-            } else {
-                game
+                Some(exe)
+                    if settings
+                        .non_games
+                        .iter()
+                        .any(|item| item.eq_ignore_ascii_case(exe)) =>
+                {
+                    Some(false)
+                }
+                _ if exclusive => Some(true),
+                _ => None,
             };
             let video = match media {
                 Media::Playing => Some(true),
@@ -326,7 +324,31 @@ mod tests {
             media: Media::Unknown,
             process: Some("game.exe".into()),
         };
-        assert_eq!(classify(game), (Some(true), None));
+        assert_eq!(classify(game.clone()), (None, None));
+        let mut settings = ClassificationSettings::default();
+        settings.games.push("GAME.EXE".into());
+        assert_eq!(classify_with_settings(game, &settings), (Some(true), None));
+        let notepad = Focus::Window {
+            rect: monitor,
+            monitor,
+            exclusive: false,
+            media: Media::Unknown,
+            process: Some("C:\\Windows\\System32\\notepad.exe".into()),
+        };
+        assert_eq!(classify(notepad.clone()), (Some(false), None));
+        let Focus::Window { process, .. } = notepad else {
+            unreachable!()
+        };
+        assert_eq!(
+            classify(Focus::Window {
+                rect: monitor,
+                monitor,
+                exclusive: true,
+                media: Media::Unknown,
+                process,
+            }),
+            (Some(false), None)
+        );
         let movie = Focus::Window {
             rect: monitor,
             monitor,
