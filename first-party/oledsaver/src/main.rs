@@ -1,5 +1,5 @@
-use std::{collections::HashMap,mem::{size_of,zeroed},ptr::{null,null_mut},sync::mpsc,thread};
-use novydeck_sdk::{Client,Event,Plugin};
+use std::{collections::{HashMap,VecDeque},mem::{size_of,zeroed},ptr::{null,null_mut},sync::mpsc,thread};
+use novydeck_sdk::{ActionRequest,ActionSource,Client,Event,Plugin};
 use serde_json::{json,Value};
 use windows_sys::Win32::{Foundation::{HWND,LPARAM,RECT},Graphics::Gdi::{EnumDisplayMonitors,GetMonitorInfoW,GetStockObject,BLACK_BRUSH,MONITORINFOEXW,HDC,HMONITOR},UI::WindowsAndMessaging::*};
 
@@ -155,7 +155,31 @@ fn window(screen:Screen,close_on_move:bool,keep:bool,tx:mpsc::Sender<isize>){
     }
 }
 struct Active{info:ActiveInfo,hwnd:isize,join:thread::JoinHandle<()>}
-#[derive(Default)]struct Saver{contexts:HashMap<String,Value>,active:HashMap<String,Active>}
+/// Tracks one physical press per context and a bounded replay window per plugin session.
+#[derive(Default)]struct Presses{down:HashMap<String,(String,ActionRequest)>,seen:VecDeque<String>}
+impl Presses{
+    fn accept(&mut self,event:&Event,capable:bool)->Result<Option<ActionRequest>,String>{
+        let ctx=&event.context;
+        let paired=self.down.remove(ctx);
+        let request=event.action_request()?;
+        if request.as_ref().is_some_and(|r|r.source==ActionSource::Auto) && !capable{return Err("automatic action without capability".into())}
+        if event.name=="keyDown"{
+            if let Some(ref r)=request{
+                if self.seen.contains(&r.request_id){return Err("replayed action".into())}
+                self.seen.push_back(r.request_id.clone());
+                if self.seen.len()>256{self.seen.pop_front();}
+                self.down.insert(ctx.clone(),(event.action.clone(),r.clone()));
+            }
+            return Ok(None)
+        }
+        match (request,paired){
+            (None,None)=>Ok(None), // Old hosts send no provenance: retain historical manual behavior.
+            (Some(up),Some((action,down))) if action==event.action && up==down=>Ok(Some(up)),
+            _=>Err("unpaired action".into())
+        }
+    }
+}
+#[derive(Default)]struct Saver{contexts:HashMap<String,Value>,active:HashMap<String,Active>,presses:Presses}
 impl Saver{
     fn infos(&self)->Vec<ActiveInfo>{self.active.values().map(|a|a.info.clone()).collect()}
     fn close(&mut self,screen:&str){if let Some(active)=self.active.remove(screen){if !active.join.is_finished(){unsafe{PostMessageW(active.hwnd as HWND,WM_CLOSE,0,0);}}let _=active.join.join();}}
@@ -183,7 +207,17 @@ impl Plugin for Saver{
                 // A macro may remove the opening key before a different key turns this screen off.
                 // Keep the overlay alive until explicitly closed or dismissed by input.
             },
+            "novydeckCapabilities"=>{self.presses=Presses::default();sdk.announce_action_ack()?;},
+            "keyDown"=>{let _=self.presses.accept(&event,sdk.action_ack_capable());},
             "keyUp"=>{
+                let request=match self.presses.accept(&event,sdk.action_ack_capable()){Ok(r)=>r,Err(_)=>return Ok(())};
+                if let Some(request)=request{
+                    if request.source==ActionSource::Auto{
+                        // B1: advertise the protocol but never claim an unverified screen effect.
+                        sdk.send(novydeck_sdk::action_ack_message(&ctx,&event.action,&request.request_id,false,&[],Some("NOT_READY"))?)?;
+                        return Ok(())
+                    }
+                }
                 if let Some(settings)=self.contexts.get(&ctx).cloned(){
                     match plan(&settings,&monitors(),&self.infos()){
                         Ok(plan)=>{
@@ -354,5 +388,24 @@ fn main(){if let Err(e)=novydeck_sdk::run(Saver::default()){eprintln!("oledsaver
      assert_eq!(opened(&p),["D2","D3"]);
      assert_eq!(rollback_created(&p,&["D2".into()]),["D2"]);
      assert!(rollback_created(&p,&[]).is_empty());
+ }
+ #[test]fn paired_requests_refuse_replay_and_mismatched_up(){
+     let event=|name:&str,id:&str,source:&str|Event::parse(&json!({"event":name,"context":"ctx","action":"oled","payload":{"novydeckAction":{"version":1,"requestId":id,"source":source}}}).to_string()).unwrap();
+     let mut presses=Presses::default();
+     assert_eq!(presses.accept(&event("keyDown","id","manual"),true).unwrap(),None);
+     assert!(presses.accept(&event("keyUp","wrong","manual"),true).is_err());
+     assert!(presses.accept(&event("keyUp","id","manual"),true).is_err());
+     assert!(presses.accept(&event("keyDown","id","manual"),true).is_err());
+     assert_eq!(presses.accept(&event("keyDown","next","manual"),true).unwrap(),None);
+     assert_eq!(presses.accept(&event("keyUp","next","manual"),true).unwrap().unwrap().source,ActionSource::Manual);
+     assert!(presses.accept(&event("keyUp","next","manual"),true).is_err());
+     assert!(presses.accept(&event("keyDown","auto","auto"),false).is_err());
+     assert!(presses.accept(&event("keyUp","auto","auto"),false).is_err());
+     assert!(presses.accept(&event("keyDown","bad id","manual"),true).is_err());
+     assert!(presses.accept(&event("keyUp","bad id","manual"),true).is_err());
+     assert_eq!(presses.accept(&event("keyDown","auto","auto"),true).unwrap(),None);
+     assert_eq!(presses.accept(&event("keyUp","auto","auto"),true).unwrap().unwrap().source,ActionSource::Auto);
+     let legacy=Event::parse(r#"{"event":"keyUp","context":"ctx","action":"oled","payload":{}}"#).unwrap();
+     assert_eq!(presses.accept(&legacy,false).unwrap(),None);
  }
 }
