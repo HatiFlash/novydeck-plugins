@@ -1,0 +1,12 @@
+{
+  "Name":"NovyDeck Activité PC / PC Activity", "Description":"Local keyboard, gamepad and fullscreen observations / Observations locales de l'activité PC", "Author":"NovyDeck", "Version":"0.1.0", "SDKVersion":2,
+  "CodePathWin":"bin/novydeck-pcactivity.exe", "Icon":"images/plugin-icon", "URL":"https://github.com/HatiFlash/novydeck-plugins",
+  "OS":[{"Platform":"windows","MinimumVersion":"10"}], "Software":{"MinimumVersion":"6.0"},
+  "novydeckStates":[
+    {"key":"input.idle_seconds","type":"number","label":{"fr":"Inactivité clavier/souris","en":"Keyboard/mouse idle"},"unit":"s"},
+    {"key":"gamepad.recent_seconds","type":"number","label":{"fr":"Temps depuis dernière utilisation de manette","en":"Gamepad last used"},"unit":"s"},
+    {"key":"game.fullscreen","type":"bool","label":{"fr":"Jeu plein écran","en":"Fullscreen game"},"unit":null},
+    {"key":"video.fullscreen_playing","type":"bool","label":{"fr":"Vidéo plein écran en lecture","en":"Fullscreen video playing"},"unit":null}
+  ],
+  "Actions":[{"UUID":"com.novydeck.pcactivity.refresh","Name":"Refresh PC activity / Rafraîchir l'activité PC","Tooltip":"Refresh local observations / Actualiser les observations locales","Icon":"images/refresh-icon","Controllers":["Keypad"],"States":[{"Image":"images/refresh"}]}]
+}

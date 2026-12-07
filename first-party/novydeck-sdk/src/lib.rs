@@ -89,10 +89,70 @@ pub fn unknown_state_message(context: &str) -> Value {
     json!({"event":"novydeckStateUnknown", "context":context})
 }
 
+/// A read-only observation, unrelated to the graphical `setState` key action.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PluginStateValue {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+/// The host derives plugin identity from its authenticated WebSocket registration.
+/// Invalid keys, non-finite numbers and non-UTC timestamps are never sent.
+pub fn plugin_state_message(
+    key: &str,
+    instance: &str,
+    value: Option<PluginStateValue>,
+    observed_at: &str,
+) -> Result<Value, String> {
+    if key.len() > 128
+        || key.is_empty()
+        || !key.as_bytes()[0].is_ascii_lowercase()
+        || !key.as_bytes()[1..].iter().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'.' | b'-')
+        })
+    {
+        return Err("invalid plugin state key".into());
+    }
+    let date = chrono::DateTime::parse_from_rfc3339(observed_at).map_err(|e| e.to_string())?;
+    if date.offset().local_minus_utc() != 0 || !observed_at.ends_with('Z') {
+        return Err("observedAt must be UTC (Z)".into());
+    }
+    let (status, value) = match value {
+        None => ("unknown", Value::Null),
+        Some(PluginStateValue::Bool(v)) => ("known", json!(v)),
+        Some(PluginStateValue::Number(v)) if v.is_finite() => ("known", json!(v)),
+        Some(PluginStateValue::Number(_)) => return Err("non-finite number".into()),
+        Some(PluginStateValue::Text(v)) => ("known", json!(v)),
+    };
+    Ok(
+        json!({"event":"setPluginState","payload":{"key":key,"instance":instance,"status":status,"value":value,"observedAt":observed_at}}),
+    )
+}
+
 pub struct Client {
     ws: tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
+    plugin_states_capable: bool,
 }
 impl Client {
+    pub fn plugin_states_capable(&self) -> bool {
+        self.plugin_states_capable
+    }
+    /// No-op on hosts without the explicit 0.21 capability announcement.
+    pub fn plugin_state(
+        &mut self,
+        key: &str,
+        instance: &str,
+        value: Option<PluginStateValue>,
+        observed_at: &str,
+    ) -> Result<(), String> {
+        let message = plugin_state_message(key, instance, value, observed_at)?;
+        if self.plugin_states_capable {
+            self.send(message)
+        } else {
+            Ok(())
+        }
+    }
     pub fn state(&mut self, context: &str, on: bool, source: StateSource) -> Result<(), String> {
         self.send(state_message(context, on, source))
     }
@@ -133,7 +193,10 @@ impl Client {
 pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
     let args = Args::parse(std::env::args().skip(1))?;
     let (ws, _) = connect(format!("ws://127.0.0.1:{}", args.port)).map_err(|e| e.to_string())?;
-    let mut sdk = Client { ws };
+    let mut sdk = Client {
+        ws,
+        plugin_states_capable: false,
+    };
     sdk.send(json!({"event":args.register_event, "uuid":args.uuid}))?;
     if let MaybeTlsStream::Plain(stream) = sdk.ws.get_mut() {
         stream.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -148,7 +211,13 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
     loop {
         match sdk.ws.read() {
             Ok(Message::Text(raw)) => match Event::parse(&raw) {
-                Ok(event) => plugin.event(event, &mut sdk)?,
+                Ok(event) => {
+                    if event.name == "novydeckCapabilities" {
+                        sdk.plugin_states_capable =
+                            event.payload["pluginStates"].as_u64() == Some(1);
+                    }
+                    plugin.event(event, &mut sdk)?
+                }
                 Err(err) => {
                     let _ = sdk.log(&format!("Invalid event: {err}"));
                 }

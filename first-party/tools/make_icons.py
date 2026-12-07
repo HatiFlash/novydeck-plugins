@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "novydeck-sdk/assets/DejaVuSans.ttf"
 LABELS = {
+    "pcactivity": {"plugin": "", "refresh": "PC"},
     "clock": {"plugin": "", "clock": "24", "timer": "T", "stopwatch": "S"},
     "counter": {"plugin": "", "counter": "+1", "note": "N", "clipboard": "C"},
     "sysmonitor": {"plugin": "", "cpu": "CPU", "ram": "RAM", "gpu": "GPU", "temperature": "°C"},
@@ -20,6 +21,7 @@ LABELS = {
 }
 # Dedicated hues, shared geometry and lighting. No third-party brand marks.
 COLORS = {
+    "pcactivity": ((43, 174, 178), (22, 75, 120)),
     "clock": ((39, 116, 220), (24, 55, 139)),
     "counter": ((41, 174, 128), (17, 98, 103)),
     "sysmonitor": ((241, 153, 62), (167, 69, 63)),
@@ -54,7 +56,10 @@ def logo(name, size):
     d = ImageDraw.Draw(image)
     white = (255, 255, 255, 255)
     stroke = p(8)
-    if name == "clock":
+    if name == "pcactivity":
+        d.rounded_rectangle((p(27), p(40), p(117), p(102)), radius=p(10), outline=white, width=p(7))
+        d.line((p(42), p(76), p(57), p(76), p(64), p(57), p(78), p(88), p(86), p(69), p(103), p(69)), fill=white, width=p(6), joint="curve")
+    elif name == "clock":
         d.ellipse((p(32), p(32), p(112), p(112)), outline=white, width=stroke)
         d.line((p(72), p(47), p(72), p(73), p(89), p(85)), fill=white, width=stroke, joint="curve")
         d.ellipse((p(68), p(68), p(76), p(76)), fill=white)
