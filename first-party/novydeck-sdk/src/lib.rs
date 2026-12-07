@@ -62,6 +62,74 @@ impl Event {
     pub fn settings(&self) -> &Value {
         &self.payload["settings"]
     }
+    /// A missing extension is a legacy manual press; a present but invalid one is rejected.
+    pub fn action_request(&self) -> Result<Option<ActionRequest>, String> {
+        let Some(value) = self.payload.get("novydeckAction") else {
+            return Ok(None);
+        };
+        let id = value["requestId"]
+            .as_str()
+            .ok_or("invalid action request id")?;
+        if id.is_empty() || id.len() > 128 || !id.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err("invalid action request id".into());
+        }
+        if value["version"] != 1 {
+            return Err("unsupported action version".into());
+        }
+        let source = match value["source"].as_str() {
+            Some("manual") => ActionSource::Manual,
+            Some("auto") => ActionSource::Auto,
+            _ => return Err("invalid action source".into()),
+        };
+        Ok(Some(ActionRequest {
+            request_id: id.into(),
+            source,
+        }))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionSource {
+    Manual,
+    Auto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionRequest {
+    pub request_id: String,
+    pub source: ActionSource,
+}
+
+/// Encode only bounded, non-sensitive ACK fields; the host also correlates `action`.
+pub fn action_ack_message(
+    context: &str,
+    action: &str,
+    request_id: &str,
+    ok: bool,
+    owned_screens: &[String],
+    error: Option<&str>,
+) -> Result<Value, String> {
+    if context.is_empty()
+        || action.is_empty()
+        || request_id.is_empty()
+        || request_id.len() > 128
+        || !request_id.bytes().all(|b| b.is_ascii_graphic())
+        || owned_screens.len() > 32
+        || owned_screens.iter().any(|s| s.is_empty() || s.len() > 128)
+        || error.is_some_and(|s| {
+            s.is_empty()
+                || s.len() > 64
+                || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+    {
+        return Err("invalid action ACK fields".into());
+    }
+    let mut payload =
+        json!({"version":1,"requestId":request_id,"ok":ok,"ownedScreens":owned_screens});
+    if let Some(code) = error {
+        payload["error"] = json!(code);
+    }
+    Ok(json!({"event":"novydeckActionAck","context":context,"action":action,"payload":payload}))
 }
 
 pub trait Plugin {
@@ -133,8 +201,19 @@ pub fn plugin_state_message(
 pub struct Client {
     ws: tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
     plugin_states_capable: bool,
+    action_ack_capable: bool,
 }
 impl Client {
+    pub fn action_ack_capable(&self) -> bool {
+        self.action_ack_capable
+    }
+    /// Acknowledge the host's v1 offer only when this plugin handles automatic requests.
+    pub fn announce_action_ack(&mut self) -> Result<(), String> {
+        if self.action_ack_capable {
+            self.send(json!({"event":"novydeckCapabilities","payload":{"actionAck":1}}))?;
+        }
+        Ok(())
+    }
     pub fn plugin_states_capable(&self) -> bool {
         self.plugin_states_capable
     }
@@ -196,6 +275,7 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
     let mut sdk = Client {
         ws,
         plugin_states_capable: false,
+        action_ack_capable: false,
     };
     sdk.send(json!({"event":args.register_event, "uuid":args.uuid}))?;
     if let MaybeTlsStream::Plain(stream) = sdk.ws.get_mut() {
@@ -215,6 +295,7 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
                     if event.name == "novydeckCapabilities" {
                         sdk.plugin_states_capable =
                             event.payload["pluginStates"].as_u64() == Some(1);
+                        sdk.action_ack_capable = event.payload["actionAck"].as_u64() == Some(1);
                     }
                     plugin.event(event, &mut sdk)?
                 }
@@ -343,6 +424,62 @@ mod tests {
                 .unwrap();
         assert_eq!(e.name, "keyDown");
         assert_eq!(e.settings()["x"], 1);
+    }
+    #[test]
+    fn action_request_roundtrip_and_legacy() {
+        let raw = json!({"event":"keyDown","context":"ctx","action":"oled","payload":{"novydeckAction":{"version":1,"requestId":"a-1","source":"auto"}}});
+        let down = Event::parse(&raw.to_string()).unwrap();
+        assert_eq!(
+            down.action_request().unwrap(),
+            Some(ActionRequest {
+                request_id: "a-1".into(),
+                source: ActionSource::Auto
+            })
+        );
+        let mut up = raw.clone();
+        up["event"] = json!("keyUp");
+        assert_eq!(
+            Event::parse(&up.to_string())
+                .unwrap()
+                .action_request()
+                .unwrap(),
+            down.action_request().unwrap()
+        );
+        let ack = action_ack_message("ctx", "oled", "a-1", false, &[], Some("NOT_READY")).unwrap();
+        assert_eq!(
+            ack,
+            json!({"event":"novydeckActionAck","context":"ctx","action":"oled","payload":{"version":1,"requestId":"a-1","ok":false,"ownedScreens":[],"error":"NOT_READY"}})
+        );
+        assert_eq!(
+            Event::parse(r#"{"event":"keyUp","payload":{}}"#)
+                .unwrap()
+                .action_request()
+                .unwrap(),
+            None
+        );
+    }
+    #[test]
+    fn invalid_action_fields_are_rejected_without_leaking_values() {
+        for id in ["", "contains space", "line\nbreak", &"x".repeat(129)] {
+            let event = Event {
+                name: "keyUp".into(),
+                action: "oled".into(),
+                context: "ctx".into(),
+                payload: json!({"novydeckAction":{"version":1,"requestId":id,"source":"auto"}}),
+            };
+            assert!(event.action_request().is_err());
+            assert!(action_ack_message("ctx", "oled", id, false, &[], None).is_err());
+        }
+        for source in ["unknown", "AUTO", ""] {
+            let event = Event {
+                name: "keyUp".into(),
+                action: "oled".into(),
+                context: "ctx".into(),
+                payload: json!({"novydeckAction":{"version":1,"requestId":"id","source":source}}),
+            };
+            assert!(event.action_request().is_err());
+        }
+        assert!(action_ack_message("ctx", "oled", "id", false, &[], Some("token=secret")).is_err());
     }
     #[test]
     fn state_messages_have_numeric_state_source_and_context() {
