@@ -43,7 +43,9 @@ fn mode_checked(settings:&Value)->Result<Mode,String>{match settings["mode"].as_
 /// Overlay currently open: screen name, origin of the request, rectangle.
 #[allow(dead_code)]#[derive(Debug,Clone,PartialEq,Eq)]struct ActiveInfo{name:String,origin:Origin,rect:Rect}
 #[derive(Debug,Clone,PartialEq,Eq)]struct Open{origin:Origin,screen:Screen}
-#[derive(Debug,Default,PartialEq,Eq)]struct Plan{open:Vec<Open>,close:Vec<String>,alert:bool}
+#[derive(Debug,Default,PartialEq,Eq)]struct Plan{open:Vec<Open>,close:Vec<String>,relinquish:Vec<String>,alert:bool}
+/// Legacy has no ownership semantics; source-aware actions use the explicit auto-owned screen set.
+#[allow(dead_code)]#[derive(Debug,Clone,Copy,PartialEq,Eq)]enum Source{Manual,Auto,Unknown}
 /// Pure: resolve each saved screen by name+rectangle, name, rectangle, then index; one screen per entry.
 fn resolve(list:&[Wanted],screens:&[Screen])->Vec<Option<usize>>{
     let mut out=vec![None;list.len()];let mut used=vec![false;screens.len()];
@@ -91,6 +93,35 @@ fn plan(settings:&Value,screens:&[Screen],active:&[ActiveInfo])->Result<Plan,Str
     }
     plan.alert=plan.open.is_empty()&&plan.close.is_empty()&&tg.is_empty();
     Ok(plan)
+}
+/// Source-aware planning is pure; the legacy keyUp path keeps calling `plan` unchanged.
+/// `owned` must contain only screens whose creation was confirmed for this plugin session.
+fn plan_for(settings:&Value,screens:&[Screen],active:&[ActiveInfo],owned:&[String],source:Source)->Result<Plan,String>{
+    let mode=mode_checked(settings)?;
+    let designated=target(settings);
+    let found=matching(&designated,screens,active);
+    let mut result=plan(settings,screens,active)?;
+    match source{
+        Source::Manual=>{
+            // An explicit gesture takes priority even when an ON keeps the window open.
+            result.relinquish=found.into_iter().filter(|name|owned.contains(name)).collect();
+        },
+        Source::Auto|Source::Unknown=>{
+            if source==Source::Unknown || mode==Mode::Off || (mode==Mode::Toggle&&!found.is_empty()){
+                result.open.clear();
+                result.close=found.into_iter().filter(|name|owned.contains(name)).collect();
+                result.relinquish=result.close.clone();
+                // No owned screen is a successful no-op, not a missing-screen alert.
+                if targets(&designated,screens).is_empty() && result.close.is_empty(){result.alert=source!=Source::Unknown;}
+                else{result.alert=false;}
+            }
+        }
+    }
+    Ok(result)
+}
+/// On partial creation failure, only windows actually created by this plan may be rolled back.
+fn rollback_created(plan:&Plan,created:&[String])->Vec<String>{
+    plan.open.iter().filter(|open|created.contains(&open.screen.name)).map(|open|open.screen.name.clone()).collect()
 }
 const KEEP_FOCUS:isize=8;
 unsafe extern "system" fn window_proc(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
@@ -294,4 +325,34 @@ fn main(){if let Err(e)=novydeck_sdk::run(Saver::default()){eprintln!("oledsaver
      assert!(!matching(&Target::Index(1),&s,&[act("D2",None)]).is_empty());
      assert!(matching(&Target::Index(1),&s,&[act("D1",Some(0))]).is_empty());}
  #[test]fn invalid_mode_does_not_activate(){assert!(mode_checked(&json!({"mode":"invalid"})).is_err());assert!(plan(&json!({"mode":"invalid"}),&two(),&[]).is_err());}
+ #[test]fn auto_on_claims_only_new_screens_and_is_idempotent(){
+     let screens=two();let manual=[act("D1",None)];
+     let first=plan_for(&json!({"mode":"on","monitor":"all"}),&screens,&manual,&[],Source::Auto).unwrap();
+     assert_eq!(opened(&first),["D2"]);assert!(first.relinquish.is_empty());
+     let both=[act("D1",None),act("D2",None)];
+     let again=plan_for(&json!({"mode":"on","monitor":"all"}),&screens,&both,&["D2".into()],Source::Auto).unwrap();
+     assert_eq!(again,Plan::default());
+ }
+ #[test]fn manual_action_relinquishes_auto_even_when_it_keeps_the_mask(){
+     let active=[act("D1",None)];let owned=["D1".into()];
+     let close=plan_for(&json!({"mode":"toggle","monitor":0}),&two(),&active,&owned,Source::Manual).unwrap();
+     assert_eq!(close.close,["D1"]);assert_eq!(close.relinquish,["D1"]);
+     let keep=plan_for(&json!({"mode":"on","monitor":0}),&two(),&active,&owned,Source::Manual).unwrap();
+     assert!(keep.close.is_empty()&&keep.open.is_empty());assert_eq!(keep.relinquish,["D1"]);
+ }
+ #[test]fn auto_off_and_unknown_only_close_owned_screens(){
+     let active=[act("D1",None),act("D2",None)];let owned=["D2".into()];
+     for source in [Source::Auto,Source::Unknown]{
+         let off=plan_for(&json!({"mode":"off","monitor":"all"}),&two(),&active,&owned,source).unwrap();
+         assert_eq!(off.close,["D2"]);assert_eq!(off.relinquish,["D2"]);
+     }
+     let empty=plan_for(&json!({"mode":"off","monitor":"all"}),&two(),&active,&[],Source::Unknown).unwrap();
+     assert_eq!(empty,Plan::default());
+ }
+ #[test]fn partial_auto_failure_rolls_back_only_its_creations(){
+     let active=[act("D1",None)];let p=plan_for(&json!({"mode":"on","monitor":"all"}),&three(),&active,&[],Source::Auto).unwrap();
+     assert_eq!(opened(&p),["D2","D3"]);
+     assert_eq!(rollback_created(&p,&["D2".into()]),["D2"]);
+     assert!(rollback_created(&p,&[]).is_empty());
+ }
 }
