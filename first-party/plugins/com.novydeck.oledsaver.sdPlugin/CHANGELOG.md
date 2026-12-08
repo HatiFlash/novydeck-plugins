@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.2
+- Action ACK: when the host offers it (NovyDeck 0.21+), the plugin acknowledges automatic requests only after the screen effect is verified; duplicate requests are rejected. Older hosts do not offer it and behave as before / ACK d'action : si l'hôte le propose (NovyDeck 0.21+), le plugin n'acquitte les requêtes automatiques qu'après vérification de l'effet à l'écran ; les doublons sont refusés. Les hôtes plus anciens ne le proposent pas et fonctionnent comme avant.
+
 ## 1.1.1
 - A saved monitor name now takes precedence over a stale saved rectangle. Overlays use the selected monitor's current bounds; a stale rectangle produces a diagnostic. When no name matches, the saved rectangle and then the index remain fallback choices. The inspector applies the same priority (one preselected screen per saved entry) and leaves existing settings untouched until modified / Le nom d'écran enregistré prévaut désormais sur un ancien rectangle. Le masque utilise les coordonnées actuelles de l'écran retenu ; un rectangle périmé est signalé dans le journal. Si le nom est introuvable, le rectangle puis l'index restent des recours. L'inspecteur applique la même priorité (un seul écran présélectionné par entrée enregistrée) et conserve les réglages existants tant qu'ils ne sont pas modifiés.
 - Existing single-monitor settings remain supported / Les anciens réglages à écran unique restent compatibles.

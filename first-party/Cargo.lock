@@ -1127,7 +1127,7 @@ dependencies = [
 
 [[package]]
 name = "novydeck-oledsaver"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "novydeck-sdk",
  "serde_json",
