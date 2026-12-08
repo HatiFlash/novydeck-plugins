@@ -1,4 +1,4 @@
-use std::{collections::{HashMap,VecDeque},mem::{size_of,zeroed},ptr::{null,null_mut},sync::mpsc,thread};
+use std::{collections::{BTreeSet,HashMap,VecDeque},mem::{size_of,zeroed},ptr::{null,null_mut},sync::mpsc,thread};
 use novydeck_sdk::{ActionRequest,ActionSource,Client,Event,Plugin};
 use serde_json::{json,Value};
 use windows_sys::Win32::{Foundation::{HWND,LPARAM,RECT},Graphics::Gdi::{EnumDisplayMonitors,GetMonitorInfoW,GetStockObject,BLACK_BRUSH,MONITORINFOEXW,HDC,HMONITOR},UI::WindowsAndMessaging::*};
@@ -135,7 +135,7 @@ unsafe extern "system" fn window_proc(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
         _=>DefWindowProcW(hwnd,msg,w,l)
     }
 }
-fn window(screen:Screen,close_on_move:bool,keep:bool,tx:mpsc::Sender<isize>){
+fn window(screen:Screen,close_on_move:bool,keep:bool,tx:mpsc::Sender<Result<isize,&'static str>>){
     unsafe{
         let class:Vec<u16>="NovyDeckOledSaver\0".encode_utf16().collect();
         let cls=WNDCLASSW{lpfnWndProc:Some(window_proc),lpszClassName:class.as_ptr(),hbrBackground:GetStockObject(BLACK_BRUSH),..zeroed()};
@@ -144,17 +144,71 @@ fn window(screen:Screen,close_on_move:bool,keep:bool,tx:mpsc::Sender<isize>){
         let ex=WS_EX_TOPMOST|WS_EX_TOOLWINDOW|if keep{WS_EX_NOACTIVATE}else{0};
         let hwnd=CreateWindowExW(ex,class.as_ptr(),class.as_ptr(),WS_POPUP,
             r.left,r.top,r.right-r.left,r.bottom-r.top,null_mut(),null_mut(),null_mut(),null());
-        if hwnd.is_null(){let _=tx.send(0);return}
+        if hwnd.is_null(){let _=tx.send(Err("WINDOW_CREATE_FAILED"));return}
         SetWindowLongPtrW(hwnd,GWLP_USERDATA,(if close_on_move{1}else{0})|(if keep{KEEP_FOCUS}else{0}));
         if keep{ShowWindow(hwnd,SW_SHOWNOACTIVATE);}
-        SetWindowPos(hwnd,HWND_TOPMOST,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_SHOWWINDOW|if keep{SWP_NOACTIVATE}else{0});
+        if SetWindowPos(hwnd,HWND_TOPMOST,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_SHOWWINDOW|if keep{SWP_NOACTIVATE}else{0})==0{
+            DestroyWindow(hwnd);
+            let _=tx.send(Err("WINDOW_POSITION_FAILED"));
+            return;
+        }
         ShowCursor(0);if !keep{SetForegroundWindow(hwnd);}
-        let _=tx.send(hwnd as isize);
+        let _=tx.send(Ok(hwnd as isize));
         let mut message:MSG=zeroed();
         while GetMessageW(&mut message,null_mut(),0,0)>0 {TranslateMessage(&message);DispatchMessageW(&message);}
     }
 }
-struct Active{info:ActiveInfo,hwnd:isize,join:thread::JoinHandle<()>}
+const MAX_OWNED_SCREENS:usize=32;
+trait Backend{
+    type Handle;
+    fn screens(&mut self)->Vec<Screen>;
+    fn open(&mut self,screen:Screen,close_on_move:bool,keep:bool)->Result<Self::Handle,&'static str>;
+    fn close(&mut self,name:&str,handle:Self::Handle)->Result<(),(Self::Handle,&'static str)>;
+    fn is_finished(&self,handle:&Self::Handle)->bool;
+}
+trait Sink{
+    fn action_ack_capable(&self)->bool;
+    fn announce_action_ack(&mut self)->Result<(),String>;
+    fn send_ack(&mut self,message:Value)->Result<(),String>;
+    fn image(&mut self,ctx:&str,png:&[u8])->Result<(),String>;
+    fn inspector(&mut self,ctx:&str,payload:Value)->Result<(),String>;
+    fn alert(&mut self,ctx:&str)->Result<(),String>;
+}
+impl Sink for Client{
+    fn action_ack_capable(&self)->bool{self.action_ack_capable()}
+    fn announce_action_ack(&mut self)->Result<(),String>{self.announce_action_ack()}
+    fn send_ack(&mut self,message:Value)->Result<(),String>{self.send(message)}
+    fn image(&mut self,ctx:&str,png:&[u8])->Result<(),String>{self.image(ctx,png)}
+    fn inspector(&mut self,ctx:&str,payload:Value)->Result<(),String>{self.inspector(ctx,payload)}
+    fn alert(&mut self,ctx:&str)->Result<(),String>{self.alert(ctx)}
+}
+struct Win32Handle{hwnd:isize,join:thread::JoinHandle<()>}
+#[derive(Default)]struct Win32Backend;
+impl Backend for Win32Backend{
+    type Handle=Win32Handle;
+    fn screens(&mut self)->Vec<Screen>{monitors()}
+    fn open(&mut self,screen:Screen,close_on_move:bool,keep:bool)->Result<Self::Handle,&'static str>{
+        let (tx,rx)=mpsc::channel();
+        let join=thread::spawn(move||window(screen,close_on_move,keep,tx));
+        match rx.recv(){
+            Ok(Ok(hwnd)) if hwnd!=0=>Ok(Win32Handle{hwnd,join}),
+            Ok(Err(code))=>{let _=join.join();Err(code)}
+            _=>{let _=join.join();Err("WINDOW_CREATE_FAILED")}
+        }
+    }
+    fn close(&mut self,_name:&str,handle:Self::Handle)->Result<(),(Self::Handle,&'static str)>{
+        if !handle.join.is_finished(){
+            let posted=unsafe{PostMessageW(handle.hwnd as HWND,WM_CLOSE,0,0)};
+            if posted==0 && !handle.join.is_finished(){
+                return Err((handle,"WINDOW_CLOSE_FAILED"));
+            }
+        }
+        let _=handle.join.join();
+        Ok(())
+    }
+    fn is_finished(&self,handle:&Self::Handle)->bool{handle.join.is_finished()}
+}
+struct Active<H>{info:ActiveInfo,handle:H}
 /// Tracks one physical press per context and a bounded replay window per plugin session.
 #[derive(Default)]struct Presses{down:HashMap<String,(String,ActionRequest)>,seen:VecDeque<String>}
 impl Presses{
@@ -179,75 +233,170 @@ impl Presses{
         }
     }
 }
-#[derive(Default)]struct Saver{contexts:HashMap<String,Value>,active:HashMap<String,Active>,presses:Presses}
-impl Saver{
-    fn infos(&self)->Vec<ActiveInfo>{self.active.values().map(|a|a.info.clone()).collect()}
-    fn close(&mut self,screen:&str){if let Some(active)=self.active.remove(screen){if !active.join.is_finished(){unsafe{PostMessageW(active.hwnd as HWND,WM_CLOSE,0,0);}}let _=active.join.join();}}
-    fn display(&self,ctx:&str,sdk:&mut Client)->Result<(),String>{
-        let covered=self.contexts.get(ctx).is_some_and(|s|!matching(&target(s),&monitors(),&self.infos()).is_empty());
-        let label=if covered{"OLED ON"}else{"OLED OFF"};
-        sdk.image(ctx,&novydeck_sdk::render(&[label],None)?)
-    }
-    fn refresh(&self,sdk:&mut Client)->Result<(),String>{for ctx in self.contexts.keys(){self.display(ctx,sdk)?;}Ok(())}
-    fn list(&self,ctx:&str,sdk:&mut Client)->Result<(),String>{
-        let screens=monitors().iter().enumerate().map(|(index,m)|json!({"index":index,"name":m.name,"x":m.rect.left,"y":m.rect.top,"primary":m.primary,"width":m.rect.right-m.rect.left,"height":m.rect.bottom-m.rect.top})).collect::<Vec<_>>();
-        sdk.inspector(ctx,json!({"monitors":screens}))
-    }
+struct Saver<B:Backend=Win32Backend>{
+    contexts:HashMap<String,Value>,
+    active:HashMap<String,Active<B::Handle>>,
+    owned:BTreeSet<String>,
+    presses:Presses,
+    backend:B,
 }
-impl Drop for Saver{fn drop(&mut self){let screens=self.active.keys().cloned().collect::<Vec<_>>();for screen in screens{self.close(&screen)}}}
-impl Plugin for Saver{
-    fn event(&mut self,event:Event,sdk:&mut Client)->Result<(),String>{
+impl<B:Backend+Default> Default for Saver<B>{
+    fn default()->Self{Self::new(B::default())}
+}
+impl<B:Backend> Saver<B>{
+    fn new(backend:B)->Self{
+        Self{contexts:HashMap::new(),active:HashMap::new(),owned:BTreeSet::new(),presses:Presses::default(),backend}
+    }
+    fn infos(&self)->Vec<ActiveInfo>{self.active.values().map(|a|a.info.clone()).collect()}
+    fn owned_list(&self)->Vec<String>{self.owned.iter().cloned().collect()}
+    fn close_screen(&mut self,screen:&str)->Result<(),&'static str>{
+        let Some(active)=self.active.remove(screen) else{return Ok(())};
+        let Active{info,handle}=active;
+        match self.backend.close(screen,handle){
+            Ok(())=>{self.owned.remove(screen);Ok(())}
+            Err((handle,code))=>{self.active.insert(screen.to_string(),Active{info,handle});Err(code)}
+        }
+    }
+    fn prune_closed(&mut self)->bool{
+        let closed=self.active.iter().filter(|(_,a)|self.backend.is_finished(&a.handle)).map(|(k,_)|k.clone()).collect::<Vec<_>>();
+        let mut changed=false;
+        for screen in &closed{
+            if self.close_screen(screen).is_ok(){changed=true;}
+        }
+        changed
+    }
+    fn display(&mut self,ctx:&str,sink:&mut impl Sink)->Result<(),String>{
+        let screens=self.backend.screens();
+        let covered=self.contexts.get(ctx).is_some_and(|s|!matching(&target(s),&screens,&self.infos()).is_empty());
+        let label=if covered{"OLED ON"}else{"OLED OFF"};
+        sink.image(ctx,&novydeck_sdk::render(&[label],None)?)
+    }
+    fn refresh(&mut self,sink:&mut impl Sink)->Result<(),String>{
+        let contexts=self.contexts.keys().cloned().collect::<Vec<_>>();
+        for ctx in contexts{self.display(&ctx,sink)?;}
+        Ok(())
+    }
+    fn list(&mut self,ctx:&str,sink:&mut impl Sink)->Result<(),String>{
+        let screens=self.backend.screens().iter().enumerate().map(|(index,m)|json!({"index":index,"name":m.name,"x":m.rect.left,"y":m.rect.top,"primary":m.primary,"width":m.rect.right-m.rect.left,"height":m.rect.bottom-m.rect.top})).collect::<Vec<_>>();
+        sink.inspector(ctx,json!({"monitors":screens}))
+    }
+    fn emit_ack(&self,ctx:&str,action:&str,request:&ActionRequest,error:Option<&'static str>,sink:&mut impl Sink)->Result<(),String>{
+        let owned=self.owned_list();
+        let msg=novydeck_sdk::action_ack_message(ctx,action,&request.request_id,error.is_none(),&owned,error)?;
+        sink.send_ack(msg)
+    }
+    fn execute_plan(&mut self,settings:&Value,plan:Plan,source:Option<Source>)->Option<&'static str>{
+        let mut error=None;
+        let is_auto=matches!(source,Some(Source::Auto|Source::Unknown));
+        for name in &plan.close{
+            if let Err(code)=self.close_screen(name){
+                error.get_or_insert(code);
+            }
+        }
+        if matches!(source,Some(Source::Manual)){
+            for name in &plan.relinquish{
+                self.owned.remove(name);
+            }
+        }
+        let mut created=Vec::new();
+        if error.is_none(){
+            let (movement,keep)=(move_close(settings),keep_focus(settings));
+            for open in &plan.open{
+                if is_auto{
+                    if self.owned.len()>=MAX_OWNED_SCREENS{
+                        error=Some("TOO_MANY_SCREENS");
+                        break;
+                    }
+                    if open.screen.name.is_empty()||open.screen.name.len()>128{
+                        error=Some("INVALID_SCREEN_NAME");
+                        break;
+                    }
+                }
+                let info=ActiveInfo{name:open.screen.name.clone(),origin:open.origin.clone(),rect:open.screen.rect};
+                match self.backend.open(open.screen.clone(),movement,keep){
+                    Ok(handle)=>{
+                        self.active.insert(info.name.clone(),Active{info,handle});
+                        if is_auto{self.owned.insert(open.screen.name.clone());}
+                        created.push(open.screen.name.clone());
+                    }
+                    Err(code)=>{
+                        error=Some(code);
+                        break;
+                    }
+                }
+            }
+            if error.is_some(){
+                for name in rollback_created(&plan,&created){
+                    let _=self.close_screen(&name);
+                }
+            }
+        }
+        if error.is_none() && plan.alert{
+            error=Some("NO_TARGET");
+        }
+        error
+    }
+    fn handle_event(&mut self,event:Event,sink:&mut impl Sink)->Result<(),String>{
         let ctx=event.context.clone();
         match event.name.as_str(){
-            "willAppear"=>{self.contexts.insert(ctx.clone(),event.settings().clone());self.display(&ctx,sdk)?;},
-            "didReceiveSettings"=>{self.contexts.insert(ctx.clone(),event.settings().clone());self.display(&ctx,sdk)?;},
-            "propertyInspectorDidAppear"=>{self.list(&ctx,sdk)?;},
+            "willAppear"=>{self.contexts.insert(ctx.clone(),event.settings().clone());self.display(&ctx,sink)?;},
+            "didReceiveSettings"=>{self.contexts.insert(ctx.clone(),event.settings().clone());self.display(&ctx,sink)?;},
+            "propertyInspectorDidAppear"=>{self.list(&ctx,sink)?;},
             "willDisappear"=>{
                 self.contexts.remove(&ctx);
                 // A macro may remove the opening key before a different key turns this screen off.
                 // Keep the overlay alive until explicitly closed or dismissed by input.
             },
-            "novydeckCapabilities"=>{self.presses=Presses::default();sdk.announce_action_ack()?;},
-            "keyDown"=>{let _=self.presses.accept(&event,sdk.action_ack_capable());},
+            "novydeckCapabilities"=>{self.presses=Presses::default();sink.announce_action_ack()?;},
+            "keyDown"=>{let _=self.presses.accept(&event,sink.action_ack_capable());},
             "keyUp"=>{
-                let request=match self.presses.accept(&event,sdk.action_ack_capable()){Ok(r)=>r,Err(_)=>return Ok(())};
+                let request=match self.presses.accept(&event,sink.action_ack_capable()){Ok(r)=>r,Err(_)=>return Ok(())};
+                self.prune_closed();
+                let Some(settings)=self.contexts.get(&ctx).cloned() else{
+                    if let Some(request)=request{
+                        self.emit_ack(&ctx,&event.action,&request,Some("UNKNOWN_CONTEXT"),sink)?;
+                    }
+                    return Ok(());
+                };
+                let screens=self.backend.screens();
+                let source=request.as_ref().map(|r|match r.source{
+                    ActionSource::Manual=>Source::Manual,
+                    ActionSource::Auto=>Source::Auto,
+                });
+                let planned=match source{
+                    Some(src)=>plan_for(&settings,&screens,&self.infos(),&self.owned_list(),src),
+                    None=>plan(&settings,&screens,&self.infos()),
+                };
+                let error=match planned{
+                    Ok(plan)=>{
+                        let err=self.execute_plan(&settings,plan,source);
+                        if err.is_some(){sink.alert(&ctx)?;}
+                        self.refresh(sink)?;
+                        err
+                    }
+                    Err(_)=>{
+                        sink.alert(&ctx)?;
+                        Some("INVALID_SETTINGS")
+                    }
+                };
                 if let Some(request)=request{
-                    if request.source==ActionSource::Auto{
-                        // B1: advertise the protocol but never claim an unverified screen effect.
-                        sdk.send(novydeck_sdk::action_ack_message(&ctx,&event.action,&request.request_id,false,&[],Some("NOT_READY"))?)?;
-                        return Ok(())
-                    }
-                }
-                if let Some(settings)=self.contexts.get(&ctx).cloned(){
-                    match plan(&settings,&monitors(),&self.infos()){
-                        Ok(plan)=>{
-                            let mut failed=plan.alert;
-                            for name in &plan.close{self.close(name);}
-                            for open in plan.open{
-                                let (tx,rx)=mpsc::channel();let (movement,keep)=(move_close(&settings),keep_focus(&settings));
-                                let info=ActiveInfo{name:open.screen.name.clone(),origin:open.origin,rect:open.screen.rect};
-                                let screen=open.screen;
-                                let join=thread::spawn(move||window(screen,movement,keep,tx));
-                                match rx.recv(){Ok(hwnd) if hwnd!=0=>{self.active.insert(info.name.clone(),Active{info,hwnd,join});},
-                                    _=>{let _=join.join();failed=true;}}
-                            }
-                            if failed{sdk.alert(&ctx)?;}
-                            self.refresh(sdk)?;
-                        },
-                        Err(_)=>sdk.alert(&ctx)?
-                    }
+                    self.emit_ack(&ctx,&event.action,&request,error,sink)?;
                 }
             },_=>{}
         }
         Ok(())
     }
-    fn tick(&mut self,sdk:&mut Client)->Result<(),String>{
-        let closed=self.active.iter().filter(|(_,a)|a.join.is_finished()).map(|(k,_)|k.clone()).collect::<Vec<_>>();
-        for screen in &closed{self.close(screen);}
-        if !closed.is_empty(){self.refresh(sdk)?;}Ok(())
+    fn handle_tick(&mut self,sink:&mut impl Sink)->Result<(),String>{
+        if self.prune_closed(){self.refresh(sink)?;}
+        Ok(())
     }
 }
-fn main(){if let Err(e)=novydeck_sdk::run(Saver::default()){eprintln!("oledsaver: {e}");std::process::exit(1)}}
+impl<B:Backend> Drop for Saver<B>{fn drop(&mut self){let screens=self.active.keys().cloned().collect::<Vec<_>>();for screen in screens{let _=self.close_screen(&screen);}}}
+impl Plugin for Saver<Win32Backend>{
+    fn event(&mut self,event:Event,sdk:&mut Client)->Result<(),String>{self.handle_event(event,sdk)}
+    fn tick(&mut self,sdk:&mut Client)->Result<(),String>{self.handle_tick(sdk)}
+}
+fn main(){if let Err(e)=novydeck_sdk::run(Saver::<Win32Backend>::default()){eprintln!("oledsaver: {e}");std::process::exit(1)}}
 #[cfg(test)]mod tests{use super::*;
  fn at(n:&str,x:i32,primary:bool)->Screen{Screen{name:n.into(),rect:Rect{left:x,top:0,right:x+1920,bottom:1080},primary}}
  fn scr(n:&str)->Screen{at(n,0,false)}
@@ -408,4 +557,258 @@ fn main(){if let Err(e)=novydeck_sdk::run(Saver::default()){eprintln!("oledsaver
      let legacy=Event::parse(r#"{"event":"keyUp","context":"ctx","action":"oled","payload":{}}"#).unwrap();
      assert_eq!(presses.accept(&legacy,false).unwrap(),None);
  }
+ use std::{cell::RefCell,rc::Rc};
+ struct FakeHandle{name:String}
+ struct FakeBackend{
+     screens:Vec<Screen>,
+     fail_open:HashMap<String,&'static str>,
+     fail_close:HashMap<String,&'static str>,
+     finished:BTreeSet<String>,
+     log:Vec<String>,
+     timeline:Rc<RefCell<Vec<String>>>,
+ }
+ impl FakeBackend{
+     fn new(screens:Vec<Screen>)->Self{
+         Self{screens,fail_open:HashMap::new(),fail_close:HashMap::new(),finished:BTreeSet::new(),log:Vec::new(),timeline:Rc::new(RefCell::new(Vec::new()))}
+     }
+ }
+ impl Backend for FakeBackend{
+     type Handle=FakeHandle;
+     fn screens(&mut self)->Vec<Screen>{self.screens.clone()}
+     fn open(&mut self,screen:Screen,_close_on_move:bool,_keep:bool)->Result<Self::Handle,&'static str>{
+         let entry=format!("open:{}",screen.name);
+         self.log.push(entry.clone());
+         self.timeline.borrow_mut().push(entry);
+         if let Some(code)=self.fail_open.get(&screen.name){return Err(*code);}
+         Ok(FakeHandle{name:screen.name})
+     }
+     fn close(&mut self,name:&str,handle:Self::Handle)->Result<(),(Self::Handle,&'static str)>{
+         let entry=format!("close:{name}");
+         self.log.push(entry.clone());
+         self.timeline.borrow_mut().push(entry);
+         if let Some(code)=self.fail_close.get(name){return Err((handle,*code));}
+         Ok(())
+     }
+     fn is_finished(&self,handle:&Self::Handle)->bool{self.finished.contains(&handle.name)}
+ }
+ struct FakeSink{
+     capable:bool,
+     announced:bool,
+     acks:Vec<Value>,
+     alerts:Vec<String>,
+     timeline:Rc<RefCell<Vec<String>>>,
+ }
+ impl FakeSink{
+     fn new(capable:bool)->Self{Self{capable,announced:false,acks:Vec::new(),alerts:Vec::new(),timeline:Rc::new(RefCell::new(Vec::new()))}}
+     fn with_timeline(capable:bool,timeline:Rc<RefCell<Vec<String>>>)->Self{Self{capable,announced:false,acks:Vec::new(),alerts:Vec::new(),timeline}}
+ }
+ impl Sink for FakeSink{
+     fn action_ack_capable(&self)->bool{self.capable}
+     fn announce_action_ack(&mut self)->Result<(),String>{if self.capable{self.announced=true;}Ok(())}
+     fn send_ack(&mut self,message:Value)->Result<(),String>{
+         if let Some(id)=message["payload"]["requestId"].as_str(){
+             self.timeline.borrow_mut().push(format!("ack:{id}"));
+         }
+         self.acks.push(message);
+         Ok(())
+     }
+     fn image(&mut self,_ctx:&str,_png:&[u8])->Result<(),String>{Ok(())}
+     fn inspector(&mut self,_ctx:&str,_payload:Value)->Result<(),String>{Ok(())}
+     fn alert(&mut self,ctx:&str)->Result<(),String>{self.alerts.push(ctx.into());Ok(())}
+ }
+     /// Mirrors host `action_ack_result` and correlation checks in `plugin_runtime.rs`.
+     fn host_action_ack_result(value:&Value,ctx:&str,action:&str,request_id:&str)->Result<Vec<String>,String>{
+      assert_eq!(value["event"].as_str(),Some("novydeckActionAck"));
+      assert_eq!(value["context"].as_str(),Some(ctx));
+      assert_eq!(value["action"].as_str(),Some(action));
+      let payload=&value["payload"];
+      assert_eq!(payload["version"],1);
+      assert_eq!(payload["requestId"].as_str(),Some(request_id));
+      let screens=payload["ownedScreens"]
+          .as_array()
+          .filter(|items|items.len()<=32)
+          .and_then(|items|items.iter().map(|item|item.as_str().filter(|s|!s.is_empty()&&s.len()<=128).map(str::to_owned)).collect::<Option<Vec<_>>>())
+          .ok_or_else(||"ACK plugin invalide".to_owned())?;
+      if payload["ok"]==true{Ok(screens)}
+      else if payload["ok"]==false{Err("Action refusée par le plugin".into())}
+      else{Err("ACK plugin invalide".into())}
+     }
+     fn ev(name:&str,ctx:&str,action:&str,payload:Value)->Event{
+      Event::parse(&json!({"event":name,"context":ctx,"action":action,"payload":payload}).to_string()).unwrap()
+     }
+     fn appear(saver:&mut Saver<FakeBackend>,sink:&mut FakeSink,ctx:&str,settings:Value){
+      saver.handle_event(ev("willAppear",ctx,"oled",json!({"settings":settings})),sink).unwrap();
+     }
+     fn press(saver:&mut Saver<FakeBackend>,sink:&mut FakeSink,ctx:&str,id:&str,source:&str){
+      let payload=json!({"novydeckAction":{"version":1,"requestId":id,"source":source}});
+      saver.handle_event(ev("keyDown",ctx,"oled",payload.clone()),sink).unwrap();
+      saver.handle_event(ev("keyUp",ctx,"oled",payload),sink).unwrap();
+     }
+ #[test]fn auto_on_emits_ack_after_real_window_creation_and_matches_host_format(){
+     let backend=FakeBackend::new(two());
+     let timeline=Rc::clone(&backend.timeline);
+     let mut saver=Saver::new(backend);
+     let mut sink=FakeSink::with_timeline(true,Rc::clone(&timeline));
+     saver.handle_event(ev("novydeckCapabilities","","",json!({"actionAck":1})),&mut sink).unwrap();
+     assert!(sink.announced);
+     appear(&mut saver,&mut sink,"ctx-auto",json!({"mode":"on","monitor":"all"}));
+     press(&mut saver,&mut sink,"ctx-auto","req-1","auto");
+     assert_eq!(*timeline.borrow(),vec!["open:D1","open:D2","ack:req-1"]);
+     assert_eq!(sink.acks.len(),1);
+     assert_eq!(host_action_ack_result(&sink.acks[0],"ctx-auto","oled","req-1").unwrap(),vec!["D1","D2"]);
+     assert!(sink.acks[0]["payload"].get("error").is_none());
+     assert!(sink.alerts.is_empty());
+ }
+     #[test]fn manual_before_auto_prevents_auto_ownership_and_auto_off_preserves_manual(){
+      let mut saver=Saver::new(FakeBackend::new(two()));
+      let mut sink=FakeSink::new(true);
+      appear(&mut saver,&mut sink,"ctx-man",json!({"mode":"on","monitor":0}));
+      appear(&mut saver,&mut sink,"ctx-auto-on",json!({"mode":"on","monitor":"all"}));
+      appear(&mut saver,&mut sink,"ctx-auto-off",json!({"mode":"off","monitor":"all"}));
+      press(&mut saver,&mut sink,"ctx-man","m-1","manual");
+      assert_eq!(host_action_ack_result(&sink.acks[0],"ctx-man","oled","m-1").unwrap(),Vec::<String>::new());
+      press(&mut saver,&mut sink,"ctx-auto-on","a-1","auto");
+      assert_eq!(host_action_ack_result(&sink.acks[1],"ctx-auto-on","oled","a-1").unwrap(),vec!["D2"]);
+      assert!(saver.active.contains_key("D1") && saver.active.contains_key("D2"));
+      press(&mut saver,&mut sink,"ctx-auto-off","a-2","auto");
+      assert_eq!(host_action_ack_result(&sink.acks[2],"ctx-auto-off","oled","a-2").unwrap(),Vec::<String>::new());
+      assert!(saver.active.contains_key("D1"));
+      assert!(!saver.active.contains_key("D2"));
+     }
+     #[test]fn manual_after_auto_relinquishes_ownership_on_keep_and_close(){
+      let mut saver=Saver::new(FakeBackend::new(two()));
+      let mut sink=FakeSink::new(true);
+      appear(&mut saver,&mut sink,"ctx-auto-on",json!({"mode":"on","monitor":"all"}));
+      appear(&mut saver,&mut sink,"ctx-auto-off",json!({"mode":"off","monitor":"all"}));
+      appear(&mut saver,&mut sink,"ctx-man-on",json!({"mode":"on","monitor":0}));
+      appear(&mut saver,&mut sink,"ctx-man-toggle",json!({"mode":"toggle","monitor":1}));
+      press(&mut saver,&mut sink,"ctx-auto-on","a-1","auto");
+      assert_eq!(host_action_ack_result(&sink.acks[0],"ctx-auto-on","oled","a-1").unwrap(),vec!["D1","D2"]);
+      // Manual ON keeps D1 masked but takes ownership away from auto.
+      press(&mut saver,&mut sink,"ctx-man-on","m-1","manual");
+      assert_eq!(host_action_ack_result(&sink.acks[1],"ctx-man-on","oled","m-1").unwrap(),vec!["D2"]);
+      assert!(saver.active.contains_key("D1"));
+      // Manual toggle closes D2 and removes it from auto ownership.
+      press(&mut saver,&mut sink,"ctx-man-toggle","m-2","manual");
+      assert_eq!(host_action_ack_result(&sink.acks[2],"ctx-man-toggle","oled","m-2").unwrap(),Vec::<String>::new());
+      assert!(!saver.active.contains_key("D2"));
+      // Auto OFF must not close D1 because manual took ownership.
+      press(&mut saver,&mut sink,"ctx-auto-off","a-2","auto");
+      assert_eq!(host_action_ack_result(&sink.acks[3],"ctx-auto-off","oled","a-2").unwrap(),Vec::<String>::new());
+      assert!(saver.active.contains_key("D1"));
+     }
+     #[test]fn partial_auto_failure_rolls_back_only_new_windows_and_reports_error_ack(){
+      let mut backend=FakeBackend::new(three());
+      backend.fail_open.insert("D3".into(),"WINDOW_POSITION_FAILED");
+      let mut saver=Saver::new(backend);
+      let mut sink=FakeSink::new(true);
+      appear(&mut saver,&mut sink,"ctx-man",json!({"mode":"on","monitor":0}));
+      appear(&mut saver,&mut sink,"ctx-auto",json!({"mode":"on","monitor":"all"}));
+      press(&mut saver,&mut sink,"ctx-man","m-1","manual");
+      press(&mut saver,&mut sink,"ctx-auto","a-1","auto");
+      assert!(saver.active.contains_key("D1"));
+      assert!(!saver.active.contains_key("D2"));
+      assert!(!saver.active.contains_key("D3"));
+      assert_eq!(saver.backend.log,["open:D1","open:D2","open:D3","close:D2"]);
+      let ack=&sink.acks[1];
+      assert!(host_action_ack_result(ack,"ctx-auto","oled","a-1").is_err());
+      assert_eq!(ack["payload"]["ok"],false);
+      assert_eq!(ack["payload"]["ownedScreens"],json!([]));
+      assert_eq!(ack["payload"]["error"],"WINDOW_POSITION_FAILED");
+      assert_eq!(sink.alerts,["ctx-auto"]);
+      // If rollback itself fails, remaining owned screens stay reported for reconciliation.
+      saver.backend.fail_close.insert("D2".into(),"WINDOW_CLOSE_FAILED");
+      press(&mut saver,&mut sink,"ctx-auto","a-2","auto");
+      let ack2=&sink.acks[2];
+      assert!(host_action_ack_result(ack2,"ctx-auto","oled","a-2").is_err());
+      assert_eq!(ack2["payload"]["ok"],false);
+      assert_eq!(ack2["payload"]["ownedScreens"],json!(["D2"]));
+      assert_eq!(ack2["payload"]["error"],"WINDOW_POSITION_FAILED");
+     }
+     #[test]fn auto_off_close_failure_keeps_remaining_owned_screen_in_error_ack(){
+      let mut saver=Saver::new(FakeBackend::new(two()));
+      let mut sink=FakeSink::new(true);
+      appear(&mut saver,&mut sink,"ctx-on",json!({"mode":"on","monitor":"all"}));
+      appear(&mut saver,&mut sink,"ctx-off",json!({"mode":"off","monitor":"all"}));
+      press(&mut saver,&mut sink,"ctx-on","a-1","auto");
+      saver.backend.fail_close.insert("D2".into(),"WINDOW_CLOSE_FAILED");
+      press(&mut saver,&mut sink,"ctx-off","a-2","auto");
+      assert!(!saver.active.contains_key("D1"));
+      assert!(saver.active.contains_key("D2"));
+      let ack=&sink.acks[1];
+      assert!(host_action_ack_result(ack,"ctx-off","oled","a-2").is_err());
+      assert_eq!(ack["payload"]["ownedScreens"],json!(["D2"]));
+      assert_eq!(ack["payload"]["error"],"WINDOW_CLOSE_FAILED");
+     }
+     #[test]fn duplicate_request_id_is_idempotent_without_second_effect_or_ack(){
+      let mut saver=Saver::new(FakeBackend::new(two()));
+      let mut sink=FakeSink::new(true);
+      appear(&mut saver,&mut sink,"ctx-on",json!({"mode":"on","monitor":0}));
+      press(&mut saver,&mut sink,"ctx-on","dup-1","auto");
+      let ops=saver.backend.log.len();
+      press(&mut saver,&mut sink,"ctx-on","dup-1","auto");
+      saver.handle_event(ev("keyUp","ctx-on","oled",json!({"novydeckAction":{"version":1,"requestId":"dup-1","source":"auto"}})),&mut sink).unwrap();
+      assert_eq!(saver.backend.log.len(),ops);
+      assert_eq!(sink.acks.len(),1);
+     }
+     #[test]fn legacy_host_without_novydeck_action_keeps_manual_behavior_and_emits_no_ack(){
+      let mut saver=Saver::new(FakeBackend::new(two()));
+      let mut sink=FakeSink::new(false);
+      appear(&mut saver,&mut sink,"ctx-legacy",json!({"monitor":0}));
+      saver.handle_event(ev("keyDown","ctx-legacy","oled",json!({})),&mut sink).unwrap();
+      saver.handle_event(ev("keyUp","ctx-legacy","oled",json!({})),&mut sink).unwrap();
+      assert!(saver.active.contains_key("D1"));
+      assert!(saver.owned.is_empty());
+      assert!(sink.acks.is_empty());
+      saver.handle_event(ev("keyDown","ctx-legacy","oled",json!({})),&mut sink).unwrap();
+      saver.handle_event(ev("keyUp","ctx-legacy","oled",json!({})),&mut sink).unwrap();
+      assert!(!saver.active.contains_key("D1"));
+      assert!(sink.acks.is_empty());
+      // Auto action without negotiated capability is refused without side effects or ACK.
+      press(&mut saver,&mut sink,"ctx-legacy","a-no-cap","auto");
+      assert!(saver.active.is_empty());
+      assert!(sink.acks.is_empty());
+     }
+     #[test]fn auto_error_paths_emit_short_non_sensitive_error_ack(){
+      let mut saver=Saver::new(FakeBackend::new(two()));
+      let mut sink=FakeSink::new(true);
+      // Unknown context
+      press(&mut saver,&mut sink,"ctx-missing","e-1","auto");
+      assert_eq!(sink.acks[0]["payload"]["error"],"UNKNOWN_CONTEXT");
+      assert!(host_action_ack_result(&sink.acks[0],"ctx-missing","oled","e-1").is_err());
+      // Invalid settings mode
+      appear(&mut saver,&mut sink,"ctx-bad",json!({"mode":"secret-token-value"}));
+      press(&mut saver,&mut sink,"ctx-bad","e-2","auto");
+      assert_eq!(sink.acks[1]["payload"]["error"],"INVALID_SETTINGS");
+      assert!(!sink.acks[1].to_string().contains("secret-token-value"));
+      // Missing target
+      appear(&mut saver,&mut sink,"ctx-none",json!({"mode":"on","monitor":9}));
+      press(&mut saver,&mut sink,"ctx-none","e-3","auto");
+      assert_eq!(sink.acks[2]["payload"]["error"],"NO_TARGET");
+      assert!(host_action_ack_result(&sink.acks[2],"ctx-none","oled","e-3").is_err());
+      // Exceeding 32 auto-owned screens rolls back and reports TOO_MANY_SCREENS.
+      let many=(0..33).map(|i|at(&format!("S{i}"),i*100,i==0)).collect();
+      let mut big=Saver::new(FakeBackend::new(many));
+      let mut big_sink=FakeSink::new(true);
+      appear(&mut big,&mut big_sink,"ctx-big",json!({"mode":"on","monitor":"all"}));
+      press(&mut big,&mut big_sink,"ctx-big","e-4","auto");
+      assert!(big.active.is_empty());
+      assert!(big.owned.is_empty());
+      assert_eq!(big_sink.acks[0]["payload"]["error"],"TOO_MANY_SCREENS");
+      assert!(host_action_ack_result(&big_sink.acks[0],"ctx-big","oled","e-4").is_err());
+     }
+     #[test]fn user_dismissed_overlay_is_pruned_from_ownership_on_tick(){
+      let mut saver=Saver::new(FakeBackend::new(two()));
+      let mut sink=FakeSink::new(true);
+      appear(&mut saver,&mut sink,"ctx-on",json!({"mode":"on","monitor":"all"}));
+      appear(&mut saver,&mut sink,"ctx-off",json!({"mode":"off","monitor":"all"}));
+      press(&mut saver,&mut sink,"ctx-on","a-1","auto");
+      saver.backend.finished.insert("D1".into());
+      saver.handle_tick(&mut sink).unwrap();
+      assert!(!saver.active.contains_key("D1"));
+      assert_eq!(saver.owned_list(),vec!["D2"]);
+      press(&mut saver,&mut sink,"ctx-off","a-2","auto");
+      assert_eq!(host_action_ack_result(&sink.acks[1],"ctx-off","oled","a-2").unwrap(),Vec::<String>::new());
+      assert!(saver.active.is_empty());
+     }
 }
