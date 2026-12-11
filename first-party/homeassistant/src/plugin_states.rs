@@ -547,7 +547,7 @@ mod tests {
     fn manifest_declares_ha_entity_state_contract() {
         let raw = include_str!("../../plugins/com.novydeck.homeassistant.sdPlugin/manifest.json");
         let m: Value = serde_json::from_str(raw).unwrap();
-        assert_eq!(m["Version"], "1.5.0");
+        assert_eq!(m["Version"], "1.6.0");
         let states = m["novydeckStates"].as_array().unwrap();
         assert_eq!(states.len(), 1);
         assert_eq!(

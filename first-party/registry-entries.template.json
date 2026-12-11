@@ -271,7 +271,7 @@
       "id": "com.novydeck.homeassistant",
       "name": "NovyDeck Home Assistant",
       "author": "NovyDeck",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "description": "Control Home Assistant entities, states and groups, adjust light brightness and Kelvin, cycle themes, activate scenes and browse favourite options in a dynamic folder.",
       "description_fr": "Commandez les entités, états et groupes Home Assistant, réglez luminosité et kelvins, parcourez les thèmes, activez les scènes et les options favorites dans un dossier dynamique.",
       "summary": "Home Assistant control and states",

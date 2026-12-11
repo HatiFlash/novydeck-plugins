@@ -30,6 +30,12 @@ test('contrat luminosité pur : format strict, maintien hérité, pourcentage et
   assert.deepEqual(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'keep', ''), { entity: 'light.salon', direction: 'up' });
   assert.deepEqual(presets.buildBrightnessSettings({ hold: false }, 'light.salon', 'up', 'white', ''), { entity: 'light.salon', direction: 'up', hold: false, mode: 'white' });
   assert.deepEqual(presets.buildBrightnessSettings({ hold: false }, 'light.salon', 'down', 'white', '3200'), { entity: 'light.salon', direction: 'down', hold: false, mode: 'white', kelvin: 3200 });
+  assert.deepEqual(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'keep', '', '5'), { entity: 'light.salon', direction: 'up', step: 5 });
+  assert.deepEqual(presets.buildBrightnessSettings({ step: 5 }, 'light.salon', 'down'), { entity: 'light.salon', direction: 'down', step: 5 });
+  assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'keep', '', '0'), null);
+  assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'keep', '', '26'), null);
+  assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'keep', '', '2.5'), null);
+  assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'keep', '', 'abc'), null);
   assert.deepEqual(presets.buildBrightnessSettings({ mode: 'white', kelvin: 3200 }, 'light.salon', 'down', 'keep', '3200'), { entity: 'light.salon', direction: 'down' });
   assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'invalid', ''), null);
   assert.equal(presets.buildBrightnessSettings({}, 'light.salon', 'up', 'white', 'abc'), null);
@@ -79,7 +85,7 @@ test('inspecteur luminosité : rendu FR/EN, persistance, action héritée, hors 
     try {
       assert.equal(await page.locator('#brightnessCard').isVisible(), true);
       assert.equal(await page.locator('#serviceCard').isVisible(), false);
-      assert.match(await page.locator('#brightnessCard').innerText(), /Clic.*1 %.*Maintien.*Relâchement/s);
+      assert.match(await page.locator('#brightnessCard').innerText(), /Clic.*pas réglable.*Maintien.*Relâchement/s);
       assert.deepEqual(await saved(), []);
       assert.deepEqual(await page.locator('#brightnessResults .result').count(), 3);
       assert.equal(await page.locator('#brightnessResults [data-id="light.hs"]').isDisabled(), true);
@@ -169,6 +175,20 @@ test('inspecteur luminosité : rendu FR/EN, persistance, action héritée, hors 
       assert.match(await page.locator('#brightnessMode').innerText(), /Keep current mode/);
       assert.match(await page.locator('#brightnessMode').innerText(), /White/);
       assert.deepEqual(await saved(), []);
+    } finally { await context.close(); }
+  });
+  await t.test('FR : pas de clic (1..25), anciennes touches non réécrites et validation bornée', async () => {
+    const { context, page, saved } = await open(browser, { settings: { entity: 'light.salon', direction: 'up' } });
+    try {
+      assert.equal(await page.locator('#brightnessStep').inputValue(), '1');
+      assert.deepEqual(await saved(), []);
+      await page.fill('#brightnessStep', '5');
+      await page.locator('#brightnessStep').dispatchEvent('change');
+      assert.deepEqual(await saved(), [{ entity: 'light.salon', direction: 'up', step: 5 }]);
+      await page.fill('#brightnessStep', '26');
+      await page.locator('#brightnessStep').dispatchEvent('change');
+      assert.notEqual(await page.locator('#brightnessStepError').innerText(), '');
+      assert.deepEqual(await saved(), [{ entity: 'light.salon', direction: 'up', step: 5 }]);
     } finally { await context.close(); }
   });
 });
