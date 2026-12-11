@@ -281,7 +281,7 @@
       "id": "com.novydeck.homeassistant",
       "name": "NovyDeck Home Assistant",
       "author": "NovyDeck",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "description": "Control Home Assistant entities, states and groups, adjust light brightness and Kelvin, cycle themes, activate scenes and browse favourite options in a dynamic folder.",
       "description_fr": "Commandez les entit\u00e9s, \u00e9tats et groupes Home Assistant, r\u00e9glez luminosit\u00e9 et kelvins, parcourez les th\u00e8mes, activez les sc\u00e8nes et les options favorites dans un dossier dynamique.",
       "summary": "Home Assistant control and states",
@@ -336,8 +336,8 @@
       "tested_decks": [],
       "min_novydeck": "0.21.0",
       "requires": "Windows 10+; NovyDeck 0.21.0+; Home Assistant server and long-lived access token",
-      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.5/com.novydeck.homeassistant.streamDeckPlugin",
-      "sha256": "0dbd8c6e4f7969fcabd72f22c1d022c0c95c39e840f4a38e039dc54720271be2",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.6/com.novydeck.homeassistant.streamDeckPlugin",
+      "sha256": "0143b2605dbf57f25685ea3c022b57da2caa32ef4548ae5a919427e0752db969",
       "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.homeassistant.sdPlugin/images/plugin@2x.png",
       "screenshots": [
         "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/keys.png"
