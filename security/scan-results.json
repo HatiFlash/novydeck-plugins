@@ -4,7 +4,7 @@
       "id": "com.novydeck.clock",
       "version": "1.0.3",
       "sha256": "2b8a3cc2406fe106d0fdf95fc195917a78079805e2faaab61662694fb501d337",
-      "date": "2026-12-09T00:09:25.916678+00:00",
+      "date": "2026-12-11T22:44:46.512467+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -23,7 +23,7 @@
       "id": "com.novydeck.counter",
       "version": "1.0.3",
       "sha256": "b8cd91152047ee513e145c64006565ee8bb20adc61b94ad2b266606d68cb1bfa",
-      "date": "2026-12-09T00:09:27.392041+00:00",
+      "date": "2026-12-11T22:44:47.846749+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -42,7 +42,7 @@
       "id": "com.novydeck.sysmonitor",
       "version": "1.0.3",
       "sha256": "e56e20b6185688f1e2b69f3baeed063cc6af5b3e5e76272e31253c8c6445187c",
-      "date": "2026-12-09T00:09:28.354184+00:00",
+      "date": "2026-12-11T22:44:48.753506+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -61,7 +61,7 @@
       "id": "com.novydeck.nowplaying",
       "version": "1.0.3",
       "sha256": "def9cd6faab5057d4f388896e7d16077d340c425ff6e858439ffd2747009dc4f",
-      "date": "2026-12-09T00:09:29.338631+00:00",
+      "date": "2026-12-11T22:44:49.656261+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -80,7 +80,7 @@
       "id": "com.novydeck.oledsaver",
       "version": "1.1.2",
       "sha256": "8a14a97d583ee9894fa403249c183542d642473cb4734760c73edcf841a02682",
-      "date": "2026-12-09T00:09:30.303231+00:00",
+      "date": "2026-12-11T22:44:50.586483+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -99,7 +99,7 @@
       "id": "com.novydeck.rtssosd",
       "version": "1.0.0",
       "sha256": "7f71f26e54f81ed5d6f09bf5b82146d97e61aea62a2716f4c14a50a3b6ac3c03",
-      "date": "2026-12-09T00:09:31.276382+00:00",
+      "date": "2026-12-11T22:44:51.501360+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -118,7 +118,7 @@
       "id": "com.novydeck.signalrgb",
       "version": "1.0.3",
       "sha256": "d7da16d79d3bcffb965547a6168126a003557ec2d36f7f13f549300351f778e9",
-      "date": "2026-12-09T00:09:32.215619+00:00",
+      "date": "2026-12-11T22:44:52.412566+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -135,9 +135,9 @@
     },
     {
       "id": "com.novydeck.homeassistant",
-      "version": "1.5.0",
-      "sha256": "0dbd8c6e4f7969fcabd72f22c1d022c0c95c39e840f4a38e039dc54720271be2",
-      "date": "2026-12-09T00:09:33.120747+00:00",
+      "version": "1.6.0",
+      "sha256": "0143b2605dbf57f25685ea3c022b57da2caa32ef4548ae5a919427e0752db969",
+      "date": "2026-12-11T22:44:53.248530+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -149,14 +149,14 @@
       ],
       "verdict": "passed",
       "urls": [],
-      "archive_bytes": 3276434,
-      "unpacked_bytes": 7290001
+      "archive_bytes": 3282408,
+      "unpacked_bytes": 7323195
     },
     {
       "id": "com.novydeck.googleassistant",
       "version": "1.0.3",
       "sha256": "954d02935eec0cd522891e5a194a6cfa6864ad7616487b8c7b0296a9ebbee3c8",
-      "date": "2026-12-09T00:09:34.269913+00:00",
+      "date": "2026-12-11T22:44:54.341062+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -175,7 +175,7 @@
       "id": "com.elgato.cpu",
       "version": "1.2",
       "sha256": "582c03fa2c5118e4a083c5b32d411cede07383668d8f4be4c9f131a13a417276",
-      "date": "2026-12-09T00:09:35.399859+00:00",
+      "date": "2026-12-11T22:44:55.337445+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -200,7 +200,7 @@
       "id": "com.barraider.stopwatch",
       "version": "1.1",
       "sha256": "f7551a2b535c1956849c491369b1d85f4b9891edcd1ce759fbcc6fdc24c5f1dc",
-      "date": "2026-12-09T00:09:36.268657+00:00",
+      "date": "2026-12-11T22:44:56.189342+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -263,7 +263,7 @@
       "id": "com.novydeck.googlehome",
       "version": "1.0.5",
       "sha256": "b8464bf74b335c5c558345ad70d052cb400112f34abd75334d60c113f1fe162b",
-      "date": "2026-12-09T00:09:40.249785+00:00",
+      "date": "2026-12-11T22:44:59.457025+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -282,7 +282,7 @@
       "id": "com.novydeck.wallpaperengine",
       "version": "1.0.6",
       "sha256": "4363a44ed9567cf71b80efe6c06a6b79d104463779f185e1a5e3969ca13a70a4",
-      "date": "2026-12-09T00:09:41.271456+00:00",
+      "date": "2026-12-11T22:45:00.417489+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -301,7 +301,7 @@
       "id": "com.novydeck.pcactivity",
       "version": "0.1.0",
       "sha256": "a6bf2d8ec407a35e8bf74ed684d7881e8af18a92bc19ab5173dd1b928cdf765d",
-      "date": "2026-12-09T00:09:42.271302+00:00",
+      "date": "2026-12-11T22:45:01.326073+00:00",
       "defender": "clean",
       "findings": [
         {
