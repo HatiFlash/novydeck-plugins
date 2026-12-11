@@ -263,12 +263,18 @@
     }
     return { available: false, percent: null, reason: 'no_brightness' };
   }
-  function buildBrightnessSettings(prev, entity, direction, mode, kelvin) {
+  function buildBrightnessSettings(prev, entity, direction, mode, kelvin, step) {
     const id = typeof entity === 'string' ? entity.trim() : '';
     if (!/^light\.[a-z0-9_]+$/.test(id)) return null;
     const dir = direction === 'down' ? 'down' : direction === 'up' ? 'up' : null;
     if (!dir) return null;
     const out = { entity: id, direction: dir };
+    const rawStep = step === undefined ? (prev && prev.step) : step;
+    if (rawStep !== undefined && rawStep !== null && String(rawStep).trim() !== '') {
+      const n = Number(rawStep);
+      if (!Number.isInteger(n) || n < 1 || n > 25) return null;
+      out.step = n;
+    }
     if (prev && typeof prev === 'object' && typeof prev.hold === 'boolean') out.hold = prev.hold;
     const resolvedMode = mode === undefined
       ? (prev && typeof prev === 'object' && BRIGHTNESS_MODES.includes(prev.mode) ? prev.mode : 'keep')
