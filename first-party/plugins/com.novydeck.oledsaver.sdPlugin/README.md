@@ -16,6 +16,10 @@ EN (1.1.1, monitor name priority): a saved monitor name now takes precedence ove
 
 FR (1.1.1, priorité au nom d'écran) : le nom d'écran enregistré prévaut désormais sur un ancien rectangle (ordre de résolution : nom et rectangle exacts, nom seul, rectangle seul, puis index). Le masque utilise les coordonnées actuelles de l'écran retenu et signale un rectangle périmé dans le journal. L'inspecteur applique la même priorité pour ne présélectionner qu'un seul écran par entrée enregistrée, sans réécrire les réglages à l'ouverture ; une resélection enregistre le nom et la géométrie actuels. Les anciens réglages à écran unique restent compatibles.
 
+EN (1.1.3, position first): saved screens are now matched by exact position before name (exact name+rectangle, rectangle, name, then index), superseding the 1.1.1 "name prevails" order, so a Windows renumbering no longer covers the wrong screen.
+
 EN (1.1.3, main screen only): new **Main screen only** option in "Screens to cover": only the Windows primary screen goes black, resolved when you press the key; OFF closes it even if another key opened it. Existing settings are unchanged.
+
+FR (1.1.3, position d'abord) : les écrans enregistrés sont retrouvés par position exacte avant le nom (nom et rectangle exacts, rectangle, nom, puis index), ce qui remplace l'ordre « le nom prévaut » de la 1.1.1 ; une renumérotation Windows ne masque plus le mauvais écran.
 
 FR (1.1.3, écran principal uniquement) : nouvelle option **Écran principal uniquement** dans « Écrans à masquer » : seul l'écran principal Windows devient noir, déterminé à l'appui ; OFF le ferme même s'il a été ouvert par une autre touche. Les réglages existants sont inchangés.
