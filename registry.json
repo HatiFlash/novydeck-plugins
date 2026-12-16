@@ -178,7 +178,7 @@
       "id": "com.novydeck.oledsaver",
       "name": "NovyDeck OLED Saver",
       "author": "NovyDeck",
-      "version": "1.1.2",
+      "version": "1.1.3",
       "description": "Cover the screens you choose (tick them, or all except the main screen) with a borderless black fullscreen window (cinema mode: ON/OFF, robust OFF, optional keep-focus); no Windows power settings changed.",
       "description_fr": "Recouvre les \u00e9crans \u00e0 masquer (\u00e0 cocher, ou tous sauf le principal) d'une fen\u00eatre noire sans bordure (mode cin\u00e9ma : ON/OFF, OFF robuste, focus conserv\u00e9 en option) ; aucun r\u00e9glage d'alimentation Windows modifi\u00e9.",
       "summary": "Black fullscreen overlay",
@@ -201,8 +201,8 @@
       "tested_decks": [],
       "min_novydeck": "0.9.0",
       "requires": "Windows 10+",
-      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.5/com.novydeck.oledsaver.streamDeckPlugin",
-      "sha256": "8a14a97d583ee9894fa403249c183542d642473cb4734760c73edcf841a02682",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.7/com.novydeck.oledsaver.streamDeckPlugin",
+      "sha256": "419fc90145e08b96f4f2fadb905cbc9fb5b15eeff65277b1f2e2e65aa2e2c65e",
       "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.oledsaver.sdPlugin/images/plugin@2x.png",
       "screenshots": [
         "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/oledsaver/keys.png"
