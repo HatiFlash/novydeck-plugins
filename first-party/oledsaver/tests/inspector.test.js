@@ -126,22 +126,38 @@ function createHarness() {
   return { sandbox, ids, radios, sent, openWith, checkboxes };
 }
 
-test('name takes precedence over stale rectangle: only one screen preselected, no rewrite on open', () => {
+test('exact rectangle takes precedence over name: only the screen at the saved position is preselected, no rewrite on open', () => {
   const h = createHarness();
   const saved = {
     mode: 'on',
-    monitors: [{ name: '\\.\DISPLAY2', index: 1, x: 1920, y: 0, w: 1920, h: 1080 }],
+    monitors: [{ name: '\\\\.\DISPLAY2', index: 1, x: 1920, y: 0, w: 1920, h: 1080 }],
     monitor: 1,
   };
   const monitors = [
-    { index: 0, name: '\\.\DISPLAY2', x: 0, y: 0, width: 2560, height: 1440, primary: true },
-    { index: 1, name: '\\.\DISPLAY1', x: 1920, y: 0, width: 1920, height: 1080, primary: false },
+    { index: 0, name: '\\\\.\DISPLAY2', x: 0, y: 0, width: 2560, height: 1440, primary: true },
+    { index: 1, name: '\\\\.\DISPLAY1', x: 1920, y: 0, width: 1920, height: 1080, primary: false },
   ];
   h.openWith(saved, monitors);
 
   const boxes = h.checkboxes();
   assert.equal(boxes.length, 2);
-  assert.deepEqual(boxes.map((b) => b.checked), [true, false]);
+  assert.deepEqual(boxes.map((b) => b.checked), [false, true]);
+  assert.equal(h.sent.filter((m) => m.event === 'setSettings').length, 0);
+});
+
+test('renumbering: saved DISPLAY1 at 0,0 2560x1440 now belongs to primary DISPLAY3 at the same position', () => {
+  const h = createHarness();
+  const saved = {
+    monitors: [{ name: '\\\\.\DISPLAY1', index: 0, x: 0, y: 0, w: 2560, h: 1440 }],
+    monitor: 0,
+  };
+  const monitors = [
+    { index: 0, name: '\\\\.\DISPLAY3', x: 0, y: 0, width: 2560, height: 1440, primary: true },
+    { index: 1, name: '\\\\.\DISPLAY1', x: 2560, y: 0, width: 1920, height: 1080, primary: false },
+  ];
+  h.openWith(saved, monitors);
+
+  assert.deepEqual(h.checkboxes().map((b) => b.checked), [true, false]);
   assert.equal(h.sent.filter((m) => m.event === 'setSettings').length, 0);
 });
 
