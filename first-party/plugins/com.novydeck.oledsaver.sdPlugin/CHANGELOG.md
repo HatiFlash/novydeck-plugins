@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.3
+- New "Main screen only" option in "Screens to cover": only the Windows primary screen is covered, resolved at press time (follows a change of main screen or numbering). OFF closes it even if another key opened it or the order changed. Existing settings are unchanged / Nouvelle option « Écran principal uniquement » dans « Écrans à masquer » : seul l'écran principal Windows est masqué, déterminé au moment de l'appui (suit un changement d'écran principal ou de numérotation). OFF le ferme même s'il a été ouvert par une autre touche ou si l'ordre a changé. Les réglages existants sont inchangés.
+
 ## 1.1.2
 - Action ACK: when the host offers it (NovyDeck 0.21+), the plugin acknowledges automatic requests only after the screen effect is verified; duplicate requests are rejected. Older hosts do not offer it and behave as before / ACK d'action : si l'hôte le propose (NovyDeck 0.21+), le plugin n'acquitte les requêtes automatiques qu'après vérification de l'effet à l'écran ; les doublons sont refusés. Les hôtes plus anciens ne le proposent pas et fonctionnent comme avant.
 
