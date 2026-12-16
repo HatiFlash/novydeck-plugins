@@ -204,6 +204,15 @@ pub struct Client {
     action_ack_capable: bool,
 }
 impl Client {
+    /// Connect to a local NovyDeck host (also usable by protocol integration tests).
+    pub fn connect_local(port: u16) -> Result<Self, String> {
+        let (ws, _) = connect(format!("ws://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+        Ok(Self {
+            ws,
+            plugin_states_capable: false,
+            action_ack_capable: false,
+        })
+    }
     pub fn action_ack_capable(&self) -> bool {
         self.action_ack_capable
     }
@@ -242,6 +251,10 @@ impl Client {
         self.ws
             .send(Message::Text(value.to_string()))
             .map_err(|e| e.to_string())
+    }
+    /// Send context-local feedback to the host without changing the legacy title or image.
+    pub fn feedback(&mut self, context: &str, payload: Value) -> Result<(), String> {
+        self.send(json!({"event":"setFeedback", "context":context, "payload":payload}))
     }
     pub fn title(&mut self, context: &str, title: &str) -> Result<(), String> {
         self.send(
