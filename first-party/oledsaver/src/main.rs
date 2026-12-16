@@ -19,7 +19,7 @@ unsafe extern "system" fn enumerate(m:HMONITOR,_dc:HDC,_rect:*mut RECT,data:LPAR
 fn monitors()->Vec<Screen>{let mut screens=Vec::new();unsafe{EnumDisplayMonitors(null_mut(),null(),Some(enumerate),&mut screens as *mut _ as isize);}screens}
 /// Screen recorded when the user ticked it in the inspector (robust identity: name, rectangle, index).
 #[derive(Debug,Clone,PartialEq,Eq)]struct Wanted{name:String,index:usize,rect:Rect}
-#[derive(Debug,Clone,PartialEq,Eq)]enum Target{All,Others,Index(usize),List(Vec<Wanted>)}
+#[derive(Debug,Clone,PartialEq,Eq)]enum Target{All,Others,Primary,Index(usize),List(Vec<Wanted>)}
 fn wanted(v:&Value)->Option<Wanted>{
     let n=|k:&str|v[k].as_i64().and_then(|x|i32::try_from(x).ok());
     let (x,y,w,h)=(n("x")?,n("y")?,n("w")?,n("h")?);
@@ -27,7 +27,7 @@ fn wanted(v:&Value)->Option<Wanted>{
 }
 fn target(settings:&Value)->Target{
     if let Some(list)=settings["monitors"].as_array(){if !list.is_empty(){return Target::List(list.iter().filter_map(wanted).collect())}}
-    match settings["monitor"].as_str(){Some("all")=>return Target::All,Some("others")=>return Target::Others,_=>{}}
+    match settings["monitor"].as_str(){Some("all")=>return Target::All,Some("others")=>return Target::Others,Some("primary")=>return Target::Primary,_=>{}}
     Target::Index(usize::try_from(settings["monitor"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX))
 }
 fn move_close(settings:&Value)->bool{settings["closeOnMove"].as_bool().unwrap_or(false)}
@@ -39,7 +39,7 @@ fn mode_checked(settings:&Value)->Result<Mode,String>{match settings["mode"].as_
 }}
 #[cfg(test)]fn mode(settings:&Value)->Mode{mode_checked(settings).unwrap_or(Mode::Toggle)}
 /// What opened an overlay: lets OFF find it again even if names, rectangles or numbering changed.
-#[derive(Debug,Clone,PartialEq,Eq)]enum Origin{All,Others,Index(usize),Key(String,Rect)}
+#[derive(Debug,Clone,PartialEq,Eq)]enum Origin{All,Others,Primary,Index(usize),Key(String,Rect)}
 /// Overlay currently open: screen name, origin of the request, rectangle.
 #[allow(dead_code)]#[derive(Debug,Clone,PartialEq,Eq)]struct ActiveInfo{name:String,origin:Origin,rect:Rect}
 #[derive(Debug,Clone,PartialEq,Eq)]struct Open{origin:Origin,screen:Screen}
@@ -60,6 +60,7 @@ fn resolve(list:&[Wanted],screens:&[Screen])->Vec<Option<usize>>{
 fn targets<'a>(target:&Target,screens:&'a [Screen])->Vec<(&'a Screen,Origin)>{match target{
     Target::All=>screens.iter().map(|s|(s,Origin::All)).collect(),
     Target::Others=>screens.iter().filter(|s|!s.primary).map(|s|(s,Origin::Others)).collect(),
+    Target::Primary=>screens.iter().filter(|s|s.primary).map(|s|(s,Origin::Primary)).collect(),
     Target::Index(i)=>screens.get(*i).map(|s|(s,Origin::Index(*i))).into_iter().collect(),
     Target::List(list)=>resolve(list,screens).into_iter().zip(list).filter_map(|(r,w)|r.map(|i|{
         let screen=&screens[i];
@@ -75,6 +76,7 @@ fn matching(target:&Target,screens:&[Screen],active:&[ActiveInfo])->Vec<String>{
     active.iter().filter(|a|match target{
         Target::All=>true,
         Target::Others=>a.origin==Origin::Others||screens.iter().any(|s|s.name==a.name&&!s.primary),
+        Target::Primary=>a.origin==Origin::Primary||screens.iter().any(|s|s.name==a.name&&s.primary),
         Target::Index(i)=>a.origin==Origin::Index(*i)||tg.iter().any(|(s,_)|s.name==a.name),
         Target::List(list)=>tg.iter().any(|(s,_)|s.name==a.name)||list.iter().any(|w|a.origin==Origin::Key(w.name.clone(),w.rect))
     }).map(|a|a.name.clone()).collect()
@@ -458,6 +460,17 @@ fn main(){if let Err(e)=novydeck_sdk::run(Saver::<Win32Backend>::default()){epri
      assert_eq!(p.close,["D2","D4"]);assert!(p.open.is_empty()&&!p.alert);
      // a non-primary overlay opened by another key is closed too
      let p=plan(&json!({"mode":"off","monitor":"others"}),&now,&[act_o("D3",0,key("D3",0))]).unwrap();assert_eq!(p.close,["D3"]);}
+ #[test]fn primary_targets_only_the_primary_in_any_position(){
+     for s in [three(),vec![at("D1",0,false),at("D2",1920,true),at("D3",3840,false)],vec![at("D1",0,false),at("D2",1920,false),at("D3",3840,true)]]{
+         let p=plan(&json!({"mode":"on","monitor":"primary"}),&s,&[]).unwrap();
+         assert_eq!(p.open.len(),1);assert!(p.open[0].screen.primary&&p.open[0].origin==Origin::Primary);}
+     assert_eq!(target(&json!({"monitor":"primary"})),Target::Primary);}
+ #[test]fn off_primary_closes_after_renumbering(){
+     // D1 was primary when opened; now D3 is primary and D1 is secondary.
+     let now=vec![at("D1",0,false),at("D3",1920,true)];
+     let p=plan(&json!({"mode":"off","monitor":"primary"}),&now,&[act_o("D1",0,Origin::Primary)]).unwrap();assert_eq!(p.close,["D1"]);
+     let p=plan(&json!({"mode":"off","monitor":"primary"}),&now,&[act_o("D3",1920,key("D3",1920))]).unwrap();assert_eq!(p.close,["D3"]);
+     let p=plan(&json!({"mode":"toggle","monitor":"primary"}),&now,&[]).unwrap();assert_eq!(p.open.len(),1);assert_eq!(p.open[0].screen.name,"D3");}
  #[test]fn list_with_two_of_three_covers_only_two(){let s=three();
      let m=json!({"mode":"on","monitors":[wt("D1",0,0),wt("D3",2,3840)]});
      let p=plan(&m,&s,&[]).unwrap();assert_eq!(opened(&p),["D1","D3"]);
