@@ -2837,8 +2837,18 @@ impl Plugin for Home {
                 let feedback_changed = if key.action == BRIGHTNESS {
                     let id = key.settings["entity"].as_str().unwrap_or("");
                     let live = self.monitor.lookup(id).flatten();
-                    let observed = brightness_feedback(None, live.as_ref());
-                    self.observed_brightness.insert(ctx.clone(), observed.clone()).as_ref() != Some(&observed)
+                    if key.brightness.is_some() {
+                        // Maintien actif : la cible locale est affichée ; oublier la valeur
+                        // observée pour réémettre la valeur réelle au relâchement.
+                        self.observed_brightness.remove(&ctx);
+                        false
+                    } else {
+                        let observed = brightness_feedback(None, live.as_ref());
+                        self.observed_brightness
+                            .insert(ctx.clone(), observed.clone())
+                            .as_ref()
+                            != Some(&observed)
+                    }
                 } else {
                     false
                 };
@@ -5727,6 +5737,71 @@ mod tests {
             && v["context"] == "ctx"
             && v["payload"] == json!({"brightness":52,"state":"on"})));
         assert_eq!(home.keys["ctx"].brightness.as_ref().unwrap().target, 52);
+    }
+
+    #[test]
+    fn brightness_feedback_reemits_observed_value_after_hold_release() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let (mut sdk, reader) = feedback_socket();
+        home.tick(&mut sdk).unwrap(); // observed 50 %
+        let mut plan = HoldEngine::start(
+            &json!({"entity":"light.salon","direction":"up"}),
+            home.monitor.lookup("light.salon"),
+            Instant::now(),
+        )
+        .unwrap();
+        plan.next_step = Instant::now() - Duration::from_secs(1);
+        plan.in_flight = true;
+        home.keys.get_mut("ctx").unwrap().brightness = Some(plan);
+        home.tick(&mut sdk).unwrap(); // target 52 published
+        home.keys.get_mut("ctx").unwrap().brightness = None; // release, HA state unchanged
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        let values: Vec<_> = messages
+            .iter()
+            .filter(|v| v["event"] == "setFeedback")
+            .map(|v| v["payload"].clone())
+            .collect();
+        assert_eq!(
+            values,
+            vec![
+                json!({"brightness":50,"state":"on"}),
+                json!({"brightness":52,"state":"on"}),
+                json!({"brightness":50,"state":"on"})
+            ]
+        );
+    }
+
+    #[test]
+    fn no_brightness_feedback_for_toggle_action() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key("ctx", TOGGLE, &json!({"entity":"light.salon"}));
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let (mut sdk, reader) = feedback_socket();
+        home.draw("ctx", &mut sdk).unwrap();
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        assert!(!messages.iter().any(|v| v["event"] == "setFeedback"));
     }
 
     #[test]
