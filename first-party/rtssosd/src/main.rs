@@ -38,6 +38,9 @@ fn osd_visible(flags: u32) -> bool { flags & OSD_VISIBLE != 0 }
 fn expected(mode: Mode, before: bool) -> bool {
     match mode { Mode::On => true, Mode::Off => false, Mode::Toggle => !before }
 }
+fn osd_label(now: Option<bool>) -> &'static str {
+    match now { Some(true) => "OSD ON", Some(false) => "OSD OFF", None => "OSD ?" }
+}
 /// Install directories to try, in order: registry values first, then the default locations.
 fn dll_candidates(registry_dirs: &[String]) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = registry_dirs.iter().filter(|d| !d.trim().is_empty()).map(|d| PathBuf::from(d.trim())).collect();
@@ -135,9 +138,11 @@ impl Osd {
     fn display(&mut self, ctx: &str, sdk: &mut Client, force: bool) -> Result<(), String> {
         let now = self.visible();
         if !force && self.shown.get(ctx) == Some(&now) { return Ok(()); }
-        let label = match now { Some(true) => "OSD ON", Some(false) => "OSD OFF", None => "OSD ?" };
-        sdk.image(ctx, &novydeck_sdk::render(&[label], None)?)?;
+        // Report the same measured state as the manifest's OFF=0 / ON=1 images.
+        // Send the dynamic image last so a host repaint triggered by setState cannot
+        // replace it with a stale/default image for a single-state action.
         match now { Some(on) => sdk.state(ctx, on, StateSource::Confirmed)?, None => sdk.state_unknown(ctx)? }
+        sdk.image(ctx, &novydeck_sdk::render(&[osd_label(now)], None)?)?;
         self.shown.insert(ctx.to_string(), now);
         Ok(())
     }
@@ -209,6 +214,31 @@ mod tests {
         assert_eq!(pick_dll(&c, |p| p == c[2] || p == c[1]), Some(c[1].clone()));
         assert_eq!(pick_dll(&c, |p| p == c[2]), Some(c[2].clone()));
         assert_eq!(pick_dll(&c, |_| false), None);
+    }
+    #[test] fn measured_visibility_matches_state_index_label_and_manifest_images_after_poll() {
+        let manifest: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/com.novydeck.rtssosd.sdPlugin/manifest.json"))).unwrap();
+        let states = manifest["Actions"][0]["States"].as_array().unwrap();
+        assert_eq!(states.len(), 2);
+        assert_eq!(manifest["Version"], "1.0.1");
+        // Initial OFF -> press to ON -> re-probe still ON -> press to OFF -> re-probe still OFF.
+        for (flags, index, label, asset) in [
+            (0, 0, "OSD OFF", "images/osd-off"),
+            (OSD_VISIBLE, 1, "OSD ON", "images/osd-on"),
+            (OSD_VISIBLE, 1, "OSD ON", "images/osd-on"),
+            (0, 0, "OSD OFF", "images/osd-off"),
+            (0, 0, "OSD OFF", "images/osd-off"),
+        ] {
+            let visible = osd_visible(flags);
+            let message = novydeck_sdk::state_message("key", visible, StateSource::Confirmed);
+            assert_eq!(message["payload"]["state"], index);
+            assert_eq!(message["payload"]["novydeckStateSource"], "confirmed");
+            assert_eq!(osd_label(Some(visible)), label);
+            assert_eq!(states[index]["Image"], asset);
+            for suffix in [".png", "@2x.png"] {
+                let file = format!("{}/../plugins/com.novydeck.rtssosd.sdPlugin/{asset}{suffix}", env!("CARGO_MANIFEST_DIR"));
+                assert!(std::path::Path::new(&file).is_file(), "missing {file}");
+            }
+        }
     }
     #[test] fn failure_codes_are_distinct() { assert_ne!(Failure::NotFound.code(), Failure::NotRunning.code()); assert_ne!(Failure::Invalid.code(), Failure::NotRunning.code()); }
     #[test] fn images_render() { for l in ["OSD ON", "OSD OFF", "OSD ?"] { assert!(novydeck_sdk::render(&[l], None).unwrap().len() > 100); } }
