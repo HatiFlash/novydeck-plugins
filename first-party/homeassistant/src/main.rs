@@ -2306,6 +2306,7 @@ impl Home {
     }
     fn brightness_disappear(&mut self, ctx: &str) {
         self.keys.remove(ctx); // abandonne aussi la cible coalescée ; l'appel déjà lancé peut terminer.
+        self.observed_brightness.remove(ctx);
     }
     fn brightness_up(&mut self, ctx: &str) {
         if let Some(key) = self
@@ -3594,15 +3595,24 @@ mod tests {
 
         // 1. Clic + depuis brightness=7 (govee) : 4% échoue à bouger (reste à 7), correction 5% -> 12.
         let (final_up, posts_up) = run_tap("up", 7, Quant::Govee);
-        assert!(final_up > 7, "brightness doit monter depuis 7, obtenu {final_up}");
+        assert!(
+            final_up > 7,
+            "brightness doit monter depuis 7, obtenu {final_up}"
+        );
         assert_eq!(posts_up, vec![4, 5]);
 
         // 2. Clic - symétrique : avec govee depuis 12 (descend à 7) et avec quantification plafond depuis 10 (3% -> 10 inchangé, correction 2% -> 5).
         let (final_down_govee, posts_down_govee) = run_tap("down", 12, Quant::Govee);
-        assert!(final_down_govee < 12, "brightness doit descendre depuis 12, obtenu {final_down_govee}");
+        assert!(
+            final_down_govee < 12,
+            "brightness doit descendre depuis 12, obtenu {final_down_govee}"
+        );
         assert_eq!(posts_down_govee, vec![4]);
         let (final_down_ceil, posts_down_ceil) = run_tap("down", 10, Quant::CeilStep2);
-        assert!(final_down_ceil < 10, "brightness doit descendre depuis 10, obtenu {final_down_ceil}");
+        assert!(
+            final_down_ceil < 10,
+            "brightness doit descendre depuis 10, obtenu {final_down_ceil}"
+        );
         assert_eq!(posts_down_ceil, vec![3, 2]);
 
         // 3. État unavailable lors de la relecture HA : arrêt immédiat sans nouvelle tentative.
@@ -5846,6 +5856,100 @@ mod tests {
                 json!({"brightness":50,"state":"on"}),
                 json!({"brightness":0,"state":"on"}),
                 json!({"brightness":0,"state":"off"})
+            ]
+        );
+    }
+
+    #[test]
+    fn brightness_hold_stops_when_entity_becomes_unavailable_or_unknown() {
+        for state in ["unavailable", "unknown"] {
+            let (mut home, _) = home_with(Config::default(), None);
+            home.insert_key(
+                "ctx",
+                BRIGHTNESS,
+                &json!({"entity":"light.salon","direction":"up"}),
+            );
+            home.monitor.set_test_entity(
+                "light.salon",
+                Entity {
+                    state: "on".into(),
+                    attributes: json!({"brightness":128}),
+                },
+            );
+            let mut plan = HoldEngine::start(
+                &json!({"entity":"light.salon","direction":"up"}),
+                home.monitor.lookup("light.salon"),
+                Instant::now(),
+            )
+            .unwrap();
+            plan.next_step = Instant::now() - Duration::from_secs(1);
+            home.keys.get_mut("ctx").unwrap().brightness = Some(plan);
+
+            home.monitor.set_test_entity(
+                "light.salon",
+                Entity {
+                    state: state.into(),
+                    attributes: json!({}),
+                },
+            );
+            let (mut sdk, reader) = feedback_socket();
+            home.tick(&mut sdk).unwrap();
+            drop(sdk);
+            let _ = reader.join().unwrap();
+
+            assert!(
+                home.keys["ctx"].brightness.is_none(),
+                "hold should stop when entity becomes {state}"
+            );
+            assert!(
+                home.bright_active.is_none(),
+                "no HTTP request should be dispatched when entity becomes {state}"
+            );
+        }
+    }
+
+    #[test]
+    fn brightness_disappear_clears_observed_brightness() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let (mut sdk, reader) = feedback_socket();
+        home.tick(&mut sdk).unwrap();
+        assert!(home.observed_brightness.contains_key("ctx"));
+
+        home.brightness_disappear("ctx");
+        assert!(!home.keys.contains_key("ctx"));
+        assert!(!home.observed_brightness.contains_key("ctx"));
+
+        // Reappear with the same observed state must emit setFeedback again.
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        let values: Vec<_> = messages
+            .iter()
+            .filter(|v| v["event"] == "setFeedback")
+            .map(|v| v["payload"].clone())
+            .collect();
+        assert_eq!(
+            values,
+            vec![
+                json!({"brightness":50,"state":"on"}),
+                json!({"brightness":50,"state":"on"})
             ]
         );
     }
