@@ -23,11 +23,12 @@ class PreviewWebSocket {
 }
 window.WebSocket = PreviewWebSocket;
 '''
-for name in (('googlehome',) if os.environ.get('GOOGLEHOME_CAPTURE_ONLY') else ('clock', 'counter', 'oledsaver', 'rtssosd', 'homeassistant', 'googleassistant', 'googlehome', 'wallpaperengine')):
+for name in (('googlehome',) if os.environ.get('GOOGLEHOME_CAPTURE_ONLY') else ('clock', 'counter', 'oledsaver', 'rtssosd', 'homeassistant', 'googleassistant', 'googlehome', 'wallpaperengine', 'weather')):
     html = (ROOT / 'plugins' / f'com.novydeck.{name}.sdPlugin' / 'inspector.html').read_text(encoding='utf-8')
     css = (ROOT / 'plugins' / f'com.novydeck.{name}.sdPlugin' / 'inspector.css').read_text(encoding='utf-8')
     actions = (('wallpaper', 'playlist', 'next', 'profile', 'pause', 'stopplay') if name == 'wallpaperengine'
-               else ('toggle', 'service', 'state') if name == 'homeassistant' else (None,))
+               else ('toggle', 'service', 'state') if name == 'homeassistant'
+               else ('current', 'forecast') if name == 'weather' else (None,))
     # Scripts shipped next to the inspector (Home Assistant presets.js) must be inlined: the
     # temporary page lives in inspector-previews/, not in the plugin folder.
     presets = ROOT / 'plugins' / f'com.novydeck.{name}.sdPlugin' / 'presets.js'
@@ -37,7 +38,7 @@ for name in (('googlehome',) if os.environ.get('GOOGLEHOME_CAPTURE_ONLY') else (
         for action in actions:
             # Self-contained page: packaged CSS and genuine inspector initialization.
             page = html.replace('<link rel="stylesheet" href="inspector.css">', f'<style>{css}</style>')
-            if name in ('wallpaperengine', 'googlehome', 'oledsaver', 'rtssosd', 'homeassistant'):
+            if name in ('wallpaperengine', 'googlehome', 'oledsaver', 'rtssosd', 'homeassistant', 'weather'):
                 info = json.dumps(json.dumps({'application': {'language': language}}))
                 action_info = json.dumps(json.dumps({
                     'context': 'preview',
@@ -45,6 +46,7 @@ for name in (('googlehome',) if os.environ.get('GOOGLEHOME_CAPTURE_ONLY') else (
                                else 'com.novydeck.oledsaver.saver' if name == 'oledsaver'
                                else 'com.novydeck.rtssosd.osd' if name == 'rtssosd'
                                else f'com.novydeck.homeassistant.{action}' if name == 'homeassistant'
+                               else f'com.novydeck.weather.{action}' if name == 'weather'
                                else 'com.novydeck.googlehome.control'),
                     'payload': {'settings': ({'scope': 'group', 'home': 'sample-home',
                                              'targets': ['sample-lamp', 'sample-fan'], 'mode': 'toggle'}
@@ -53,7 +55,9 @@ for name in (('googlehome',) if os.environ.get('GOOGLEHOME_CAPTURE_ONLY') else (
                                              'x': 2560, 'y': 0, 'w': 1920, 'h': 1080}]}
                                             if name == 'oledsaver' else
                                             {'entity': 'light.neon', 'refresh': 10}
-                                            if name == 'homeassistant' else {})}}))
+                                            if name == 'homeassistant' else
+                                            {'locationMode': 'city', 'city': 'Paris', 'unit': 'c', 'showCity': True, 'forecastDay': 'today', 'refreshMinutes': 15}
+                                            if name == 'weather' else {})}}))
                 init = (FAKE_SOCKET + '\nconnectElgatoStreamDeckSocket('
                         f"0, 'preview', 'registerPropertyInspector', {info}, {action_info});")
                 if name == 'googlehome':
