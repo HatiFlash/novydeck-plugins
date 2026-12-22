@@ -1,0 +1,32 @@
+{
+  "Name": "NovyDeck Weather",
+  "Description": "Current weather and forecast via Open-Meteo / Météo actuelle et prévisions via Open-Meteo",
+  "Author": "NovyDeck",
+  "Version": "1.0.3",
+  "SDKVersion": 2,
+  "CodePathWin": "bin/novydeck-weather.exe",
+  "Icon": "images/plugin-icon",
+  "URL": "https://github.com/HatiFlash/novydeck-plugins",
+  "OS": [{"Platform": "windows", "MinimumVersion": "10"}],
+  "Software": {"MinimumVersion": "6.0"},
+  "Actions": [
+    {
+      "UUID": "com.novydeck.weather.current",
+      "Name": "Current Weather",
+      "Tooltip": "Current weather / Météo actuelle",
+      "Icon": "images/current-icon",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": ["Keypad"],
+      "States": [{"Image": "images/current"}]
+    },
+    {
+      "UUID": "com.novydeck.weather.forecast",
+      "Name": "Forecast",
+      "Tooltip": "Today or tomorrow forecast / Prévision aujourd'hui ou demain",
+      "Icon": "images/forecast-icon",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": ["Keypad"],
+      "States": [{"Image": "images/forecast"}]
+    }
+  ]
+}

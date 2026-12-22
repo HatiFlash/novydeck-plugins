@@ -1,0 +1,32 @@
+THIRD-PARTY NOTICES AND ATTRIBUTIONS
+
+1. Open-Meteo Weather & Geocoding Data
+   Weather data by Open-Meteo.com
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   Source: https://open-meteo.com/ (https://open-meteo.com/en/license)
+   API endpoints used: api.open-meteo.com, geocoding-api.open-meteo.com
+
+2. Weather Icon Geometry
+   Minimal rounded-stroke weather glyphs inspired by Tabler Icons and Phosphor Icons.
+   Tabler Icons — MIT License, Copyright (c) 2020-2025 Paweł Kuna
+   https://github.com/tabler/tabler-icons
+   Phosphor Icons — MIT License, Copyright (c) 2020 Phosphor Icons
+   https://github.com/phosphor-icons/core
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+
+3. Font
+   DejaVu Sans (via novydeck-sdk) — Bitstream Vera / DejaVu Fonts License
+   https://dejavu-fonts.github.io/License.html
