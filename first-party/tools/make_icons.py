@@ -18,6 +18,7 @@ LABELS = {
     "googleassistant": {"plugin": "", "command": "G"},
     "googlehome": {"plugin": "", "control": "⌂"},
     "wallpaperengine": {"plugin": "", "wallpaper": "▣", "playlist": "≡", "next": "→", "profile": "P", "pause": "Ⅱ", "play": "▶", "stop": "■", "mute": "×", "unmute": "♪"},
+    "weather": {"plugin": "", "current": "°C", "forecast": "±°"},
 }
 # Dedicated hues, shared geometry and lighting. No third-party brand marks.
 COLORS = {
@@ -33,6 +34,7 @@ COLORS = {
     "googleassistant": ((223, 99, 137), (129, 50, 115)),
     "googlehome": ((76, 160, 142), (32, 83, 112)),
     "wallpaperengine": ((119, 103, 227), (42, 64, 141)),
+    "weather": ((56, 152, 236), (25, 68, 138)),
 }
 SCALE = 4
 
@@ -97,6 +99,12 @@ def logo(name, size):
         d.rounded_rectangle((p(26),p(33),p(118),p(101)),radius=p(7),outline=white,width=p(7))
         d.line((p(36),p(89),p(57),p(67),p(71),p(77),p(92),p(51),p(110),p(72)),fill=white,width=p(6),joint="curve")
         d.line((p(54),p(113),p(90),p(113)),fill=white,width=p(6))
+    elif name == "weather":
+        d.ellipse((p(76), p(31), p(110), p(65)), outline=(251, 191, 36, 255), width=p(7))
+        d.ellipse((p(32), p(65), p(68), p(101)), fill=white)
+        d.ellipse((p(50), p(48), p(96), p(94)), fill=white)
+        d.ellipse((p(78), p(67), p(112), p(101)), fill=white)
+        d.rounded_rectangle((p(46), p(78), p(98), p(101)), radius=p(8), fill=white)
     else:
         d.rounded_rectangle((p(51), p(32), p(93), p(83)), radius=p(20), fill=white)
         d.arc((p(38), p(44), p(106), p(100)), 0, 180, fill=white, width=p(7))

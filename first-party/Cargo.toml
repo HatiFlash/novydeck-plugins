@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["novydeck-sdk", "clock", "counter", "sysmonitor", "nowplaying", "oledsaver", "signalrgb", "rtssosd", "homeassistant", "googleassistant", "googlehome", "wallpaperengine", "pcactivity"]
+members = ["novydeck-sdk", "clock", "counter", "sysmonitor", "nowplaying", "oledsaver", "signalrgb", "rtssosd", "homeassistant", "googleassistant", "googlehome", "wallpaperengine", "pcactivity", "weather"]
 
 [workspace.package]
 edition = "2021"
