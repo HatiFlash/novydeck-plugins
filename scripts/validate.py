@@ -58,7 +58,7 @@ def validate_registry(path):
         if not isinstance(plugin, dict):
             fail(f"{label}: doit être un objet")
         required = {"id", "name", "author", "version", "description", "homepage", "download", "sha256", "license", "tested_decks", "min_novydeck"}
-        allowed = required | {"description_fr", "uuid", "category", "summary", "summary_fr", "icon", "screenshots", "actions", "tags", "requires", "tested_by_novydeck"}
+        allowed = required | {"description_fr", "uuid", "category", "summary", "summary_fr", "icon", "screenshots", "actions", "tags", "requires", "requires_fr", "tested_by_novydeck", "highlights", "highlights_fr", "setup", "setup_fr"}
         if not required <= plugin.keys() or plugin.keys() - allowed:
             fail(f"{label}: champs requis manquants ou champs inconnus")
         ident = plugin["id"]
@@ -100,7 +100,7 @@ def validate_registry(path):
             fail(f"{label}.uuid: identifiant invalide")
         if "category" in plugin and (not isinstance(plugin["category"], str) or plugin["category"] not in CATEGORIES):
             fail(f"{label}.category: catégorie inconnue")
-        for field, max_chars in (("summary", 140), ("summary_fr", 140), ("requires", 200)):
+        for field, max_chars in (("summary", 140), ("summary_fr", 140), ("requires", 200), ("requires_fr", 200)):
             if field in plugin and (not isinstance(plugin[field], str) or len(plugin[field]) > max_chars):
                 fail(f"{label}.{field}: chaîne trop longue ou invalide")
         if "icon" in plugin:
@@ -109,14 +109,23 @@ def validate_registry(path):
         for field, maximum in (("screenshots", 6), ("actions", 100), ("tags", 8)):
             if field in plugin and (not isinstance(plugin[field], list) or len(plugin[field]) > maximum):
                 fail(f"{label}.{field}: liste trop longue ou invalide")
+        for field in ("highlights", "highlights_fr", "setup", "setup_fr"):
+            lines = plugin.get(field, [])
+            if not isinstance(lines, list) or len(lines) > 6 or any(not isinstance(line, str) or not line.strip() or len(line) > 200 for line in lines):
+                fail(f"{label}.{field}: six phrases de 200 caractères au plus")
         for url in plugin.get("screenshots", []):
             if Path(https_url(url, f"{label}.screenshots").path).suffix.lower() not in IMAGE_EXTENSIONS:
                 fail(f"{label}.screenshots: URL PNG/JPEG requise")
         for action in plugin.get("actions", []):
-            if not isinstance(action, dict) or not {"name"} <= action.keys() or action.keys() - {"name", "name_fr"}:
+            if not isinstance(action, dict) or not {"name"} <= action.keys() or action.keys() - {"name", "name_fr", "description", "description_fr", "icon"}:
                 fail(f"{label}.actions: objet d'action invalide")
             if not isinstance(action["name"], str) or not action["name"].strip() or len(action["name"].encode()) > 120:
                 fail(f"{label}.actions.name: nom invalide")
+            for field in ("description", "description_fr"):
+                if field in action and (not isinstance(action[field], str) or len(action[field]) > 160):
+                    fail(f"{label}.actions.{field}: chaîne trop longue ou invalide")
+            if "icon" in action and Path(https_url(action["icon"], f"{label}.actions.icon").path).suffix.lower() != ".png":
+                fail(f"{label}.actions.icon: URL PNG requise")
             if "name_fr" in action and (not isinstance(action["name_fr"], str) or len(action["name_fr"].encode()) > 120):
                 fail(f"{label}.actions.name_fr: nom invalide")
         if any(not isinstance(tag, str) or not tag.strip() or len(tag) > 40 for tag in plugin.get("tags", [])):
@@ -181,6 +190,8 @@ def check_images(plugin, index):
     if "icon" in plugin:
         label = f"plugins[{index}].icon"
         image_dimensions(fetch_limited(plugin["icon"], 256 * 1024, label), True, label)
+    for url in sorted({action["icon"] for action in plugin.get("actions", []) if "icon" in action}):
+        image_dimensions(fetch_limited(url, 256 * 1024, label), True, label)
     for i, url in enumerate(plugin.get("screenshots", [])):
         label = f"plugins[{index}].screenshots[{i}]"
         image_dimensions(fetch_limited(url, 2 * 1024 * 1024, label), False, label)
