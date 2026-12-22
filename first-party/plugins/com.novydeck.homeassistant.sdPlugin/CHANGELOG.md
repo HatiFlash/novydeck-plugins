@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.2
+- New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.
+
 ## 1.6.1
 - Brightness +/- now emits `setFeedback` with the observed Home Assistant brightness (0–255 converted to %) and on/off state. During hold it displays the local target, then re-emits the actual observed value on release; unknown or unavailable readings are not presented as measured brightness. Toggle actions do not emit brightness feedback / Luminosité +/- émet `setFeedback` avec la luminosité observée dans Home Assistant (0–255 convertie en %) et l'état marche/arrêt. Pendant le maintien, la cible locale est affichée, puis la valeur réelle observée est réémise au relâchement ; une lecture inconnue ou indisponible n'est pas présentée comme une luminosité mesurée. Basculer n'émet pas de retour de luminosité.
 

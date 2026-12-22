@@ -2,7 +2,7 @@
   "Name": "NovyDeck Home Assistant",
   "Description": "Home Assistant entity control, state and automatic state rule / Commande, état et règle d’état automatique Home Assistant",
   "Author": "NovyDeck",
-  "Version": "1.6.1",
+  "Version": "1.6.2",
   "novydeckStates": [{"key":"ha.entity","type":"text","label":{"fr":"État d'une entité","en":"Entity state"},"unit":null,"instanceSelector":"home_assistant_entity"}],
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-homeassistant.exe",

@@ -6,6 +6,9 @@ use image::ImageFormat;
 const PLAY:&str="com.novydeck.nowplaying.play";
 const NEXT:&str="com.novydeck.nowplaying.next";
 const PREVIOUS:&str="com.novydeck.nowplaying.previous";
+const ICON_PLAY:&[u8]=include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.nowplaying.sdPlugin/images/play@2x.png"));
+const ICON_NEXT:&[u8]=include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.nowplaying.sdPlugin/images/next@2x.png"));
+const ICON_PREVIOUS:&[u8]=include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.nowplaying.sdPlugin/images/previous@2x.png"));
 fn short(s:&str)->String{s.chars().take(22).collect()}
 fn cover_png(bytes:&[u8])->Option<Vec<u8>>{
     let image=image::load_from_memory(bytes).ok()?.resize_to_fill(144,144,image::imageops::FilterType::Triangle);
@@ -58,8 +61,10 @@ impl Plugin for NowPlaying {
         let artist=media.as_ref().and_then(|m|m.Artist().ok()).map(|s|short(&s.to_string())).unwrap_or_default();
         let cover=session.as_ref().and_then(thumbnail);
         for (ctx,action) in &self.contexts {
-            let label=match action.as_str(){PLAY=>"Play/Pause",NEXT=>"Next",PREVIOUS=>"Previous",_=>continue};
-            let fallback=if session.is_none(){vec![label,"No player"]}else{vec![label,if title.is_empty(){"—"}else{&title},&artist]};
+            let (label,icon)=match action.as_str(){PLAY=>("Play/Pause",ICON_PLAY),NEXT=>("Next",ICON_NEXT),PREVIOUS=>("Previous",ICON_PREVIOUS),_=>continue};
+            // Nothing to tell about the track: keep the pictogram.
+            if session.is_none() || title.is_empty() && (action!=PLAY || cover.is_none()) {sdk.image(ctx,icon)?;continue}
+            let fallback=[label,&title,&artist];
             let png=if action==PLAY {cover.clone()}else{None};
             sdk.image(ctx,&png.unwrap_or(novydeck_sdk::render(&fallback,None)?))?;
         }

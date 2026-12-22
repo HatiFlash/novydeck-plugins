@@ -3,6 +3,8 @@ use novydeck_sdk::{ActionRequest,ActionSource,Client,Event,Plugin};
 use serde_json::{json,Value};
 use windows_sys::Win32::{Foundation::{HWND,LPARAM,RECT},Graphics::Gdi::{EnumDisplayMonitors,GetMonitorInfoW,GetStockObject,BLACK_BRUSH,MONITORINFOEXW,HDC,HMONITOR},UI::WindowsAndMessaging::*};
 
+const IMAGE_ON:&[u8]=include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.oledsaver.sdPlugin/images/saver-on@2x.png"));
+const IMAGE_OFF:&[u8]=include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.oledsaver.sdPlugin/images/saver-off@2x.png"));
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]struct Rect{left:i32,top:i32,right:i32,bottom:i32}
 #[derive(Debug,Clone,PartialEq,Eq)]struct Screen {name:String,rect:Rect,primary:bool}
 unsafe extern "system" fn enumerate(m:HMONITOR,_dc:HDC,_rect:*mut RECT,data:LPARAM)->i32 {
@@ -272,8 +274,7 @@ impl<B:Backend> Saver<B>{
     fn display(&mut self,ctx:&str,sink:&mut impl Sink)->Result<(),String>{
         let screens=self.backend.screens();
         let covered=self.contexts.get(ctx).is_some_and(|s|!matching(&target(s),&screens,&self.infos()).is_empty());
-        let label=if covered{"OLED ON"}else{"OLED OFF"};
-        sink.image(ctx,&novydeck_sdk::render(&[label],None)?)
+        sink.image(ctx,if covered{IMAGE_ON}else{IMAGE_OFF})
     }
     fn refresh(&mut self,sink:&mut impl Sink)->Result<(),String>{
         let contexts=self.contexts.keys().cloned().collect::<Vec<_>>();
@@ -418,7 +419,7 @@ fn main(){if let Err(e)=novydeck_sdk::run(Saver::<Win32Backend>::default()){epri
      assert_eq!(target(&json!({"monitor":2,"monitors":[]})),Target::Index(2));
      match target(&json!({"monitor":"all","monitors":[wt("D2",1,1920)]})){Target::List(l)=>{assert_eq!(l.len(),1);assert_eq!(l[0].index,1)},t=>panic!("{t:?}")}}
  #[test]fn keep_focus_defaults_to_false(){assert!(!keep_focus(&Value::Null));assert!(!keep_focus(&json!({"keepFocus":"yes"})));assert!(keep_focus(&json!({"keepFocus":true})));}
- #[test]fn image(){assert!(novydeck_sdk::render(&["OLED OFF"],None).unwrap().len()>100);}
+ #[test]fn image(){for png in [IMAGE_ON,IMAGE_OFF]{assert!(png.starts_with(b"\x89PNG"));}assert_ne!(IMAGE_ON,IMAGE_OFF);}
  #[test]fn resolves_all_index_and_out_of_range(){let s=two();
      assert_eq!(targets(&Target::All,&s).len(),2);
      assert_eq!(targets(&Target::Index(1),&s)[0].0.name,"D2");
