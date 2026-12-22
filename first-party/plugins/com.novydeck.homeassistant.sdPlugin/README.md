@@ -1,5 +1,9 @@
 # Home Assistant / Maison Home Assistant
 
+EN (1.6.1, Brightness +/- feedback): NovyDeck receives `setFeedback` with the observed brightness and on/off state. During hold, the displayed target is local; after release, the observed HA value is emitted again. Unknown brightness is not treated as a measured value. Toggle actions do not emit brightness feedback.
+
+FR (1.6.1, retour Luminosité +/-) : NovyDeck reçoit `setFeedback` avec la luminosité observée et l'état marche/arrêt. Pendant le maintien, la cible affichée est locale ; au relâchement, la valeur observée dans HA est réémise. Une luminosité inconnue n'est pas considérée comme mesurée. Basculer n'émet pas de retour de luminosité.
+
 EN (1.6.0, Brightness +/-): choose a 1–25% click step (default 1% when absent or invalid; opening an old key does not rewrite it). Hold still accelerates, using that step as its base. Each click checks the real Home Assistant brightness (0–255) after its POST and, when unchanged in the requested direction, tries up to five further 1% targets sequentially within 1–100% (an explicit down-to-zero action remains available). Missing or unreadable state stops correction; no physical result is asserted without HA confirmation. Keep/white colour behavior is unchanged.
 
 FR (1.6.0, Luminosité +/-) : choisissez un pas de clic de 1 à 25 % (1 % si absent ou invalide ; ouvrir une ancienne touche ne la réécrit pas). Le maintien accélère toujours à partir de ce pas. Après chaque POST du clic, le plugin relit la luminosité HA réelle (0–255) et, sans changement dans le sens demandé, essaie au maximum cinq cibles successives à 1 % supplémentaire dans les bornes 1–100 % (la descente explicite jusqu'à zéro reste possible). Un état absent ou illisible arrête la correction ; aucune garantie physique sans confirmation HA. Modes couleur conserver/blanc inchangés.

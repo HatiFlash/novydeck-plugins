@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.1
+- Brightness +/- now emits `setFeedback` with the observed Home Assistant brightness (0–255 converted to %) and on/off state. During hold it displays the local target, then re-emits the actual observed value on release; unknown or unavailable readings are not presented as measured brightness. Toggle actions do not emit brightness feedback / Luminosité +/- émet `setFeedback` avec la luminosité observée dans Home Assistant (0–255 convertie en %) et l'état marche/arrêt. Pendant le maintien, la cible locale est affichée, puis la valeur réelle observée est réémise au relâchement ; une lecture inconnue ou indisponible n'est pas présentée comme une luminosité mesurée. Basculer n'émet pas de retour de luminosité.
+
 ## 1.6.0
 - Brightness +/-: configurable click step 1–25% (missing or invalid = 1%, existing keys are not rewritten). Hold uses the same base step with its existing acceleration. After a successful click, re-read HA's 0–255 brightness and, if unchanged in the requested direction, retry at most five sequential 1% farther targets within bounds; unavailable state stops retries. Color mode keep/white is unchanged / Luminosité +/- : pas réglable de 1 à 25 % (absent ou invalide = 1 %, anciennes touches non réécrites). Le maintien conserve sa rampe avec le nouveau pas de base. Après un clic réussi, relecture de la luminosité HA 0–255 et, si elle n'a pas changé dans le sens demandé, cinq corrections successives maximum de 1 % dans les bornes ; état indisponible = arrêt. Modes conserver/blanc inchangés.
 
