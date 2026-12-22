@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.4
+- New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.
+- The key now shows the moon pictogram with an ON/OFF badge instead of plain text / La touche affiche la lune avec un badge ON/OFF au lieu d'un simple texte.
+
 ## 1.1.3
 - New "Main screen only" option in "Screens to cover": only the Windows primary screen is covered, resolved at press time (follows a change of main screen or numbering). OFF closes it even if another key opened it or the order changed. Existing settings are unchanged / Nouvelle option « Écran principal uniquement » dans « Écrans à masquer » : seul l'écran principal Windows est masqué, déterminé au moment de l'appui (suit un changement d'écran principal ou de numérotation). OFF le ferme même s'il a été ouvert par une autre touche ou si l'ordre a changé. Les réglages existants sont inchangés.
 - Saved screens are now resolved position first (exact name+rectangle, exact rectangle, name, then index); this supersedes the 1.1.1 rule "name prevails over a stale rectangle": from 1.1.3 an exact position prevails, so a Windows renumbering no longer covers the wrong screen. OFF and the inspector (preselected screens) use the same resolution / Les écrans enregistrés sont résolus par la position d'abord (nom et rectangle exacts, rectangle exact, nom, puis index) ; cela remplace la règle 1.1.1 « le nom prévaut sur un rectangle périmé » : à partir de 1.1.3, la position exacte prévaut, donc une renumérotation Windows ne masque plus le mauvais écran. OFF et l'inspecteur (écrans présélectionnés) utilisent la même résolution.

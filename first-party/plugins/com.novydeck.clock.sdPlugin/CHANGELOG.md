@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.4
+- New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.
+
 ## 1.0.2
 - Distinct clock logo and matching action icons / Logo horloge distinct et icônes d’action assorties.
 - Redesigned bilingual settings inspector with numeric validation / Inspecteur repensé FR/EN avec validation numérique.

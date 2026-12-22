@@ -2,7 +2,7 @@
   "Name": "NovyDeck Weather",
   "Description": "Current weather and forecast via Open-Meteo / Météo actuelle et prévisions via Open-Meteo",
   "Author": "NovyDeck",
-  "Version": "1.0.3",
+  "Version": "1.0.4",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-weather.exe",
   "Icon": "images/plugin-icon",

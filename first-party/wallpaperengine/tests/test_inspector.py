@@ -13,7 +13,7 @@ class StopPlayInspectorTests(unittest.TestCase):
     def test_action_and_existing_images(self):
         manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
         actions = {a['UUID'].rsplit('.', 1)[-1]: a for a in manifest['Actions']}
-        self.assertEqual(manifest['Version'], '1.0.6')
+        self.assertEqual(manifest['Version'], '1.0.7')
         self.assertTrue({'pause', 'play', 'stop', 'profile', 'stopplay'} <= actions.keys())
         toggle = actions['stopplay']
         self.assertEqual(len(toggle['States']), 2)

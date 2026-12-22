@@ -10,6 +10,8 @@ const OSD_VISIBLE: u32 = 1;
 const ACTION: &str = "com.novydeck.rtssosd.osd";
 /// tick() runs every ~200 ms; poll the real state about once per second.
 const POLL_EVERY: u32 = 5;
+const IMAGE_ON: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.rtssosd.sdPlugin/images/osd-on@2x.png"));
+const IMAGE_OFF: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.rtssosd.sdPlugin/images/osd-off@2x.png"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode { On, Off, Toggle }
@@ -142,7 +144,10 @@ impl Osd {
         // Send the dynamic image last so a host repaint triggered by setState cannot
         // replace it with a stale/default image for a single-state action.
         match now { Some(on) => sdk.state(ctx, on, StateSource::Confirmed)?, None => sdk.state_unknown(ctx)? }
-        sdk.image(ctx, &novydeck_sdk::render(&[osd_label(now)], None)?)?;
+        match now {
+            Some(on) => sdk.image(ctx, if on { IMAGE_ON } else { IMAGE_OFF })?,
+            None => sdk.image(ctx, &novydeck_sdk::render(&[osd_label(now)], None)?)?,
+        }
         self.shown.insert(ctx.to_string(), now);
         Ok(())
     }
@@ -219,7 +224,7 @@ mod tests {
         let manifest: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/com.novydeck.rtssosd.sdPlugin/manifest.json"))).unwrap();
         let states = manifest["Actions"][0]["States"].as_array().unwrap();
         assert_eq!(states.len(), 2);
-        assert_eq!(manifest["Version"], "1.0.1");
+        assert_eq!(manifest["Version"], "1.0.2");
         // Initial OFF -> press to ON -> re-probe still ON -> press to OFF -> re-probe still OFF.
         for (flags, index, label, asset) in [
             (0, 0, "OSD OFF", "images/osd-off"),

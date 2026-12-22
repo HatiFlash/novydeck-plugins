@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""Reproducible offline NovyDeck icons; vector-like shapes rendered at 4x."""
+"""Reproducible offline NovyDeck icons: plugin logos and key images, rendered at 4x."""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "novydeck-sdk/assets/DejaVuSans.ttf"
-LABELS = {
-    "pcactivity": {"plugin": "", "refresh": "PC"},
-    "clock": {"plugin": "", "clock": "24", "timer": "T", "stopwatch": "S"},
-    "counter": {"plugin": "", "counter": "+1", "note": "N", "clipboard": "C"},
-    "sysmonitor": {"plugin": "", "cpu": "CPU", "ram": "RAM", "gpu": "GPU", "temperature": "°C"},
-    "nowplaying": {"plugin": "", "play": "▶", "next": ">|", "previous": "|<"},
-    "oledsaver": {"plugin": "", "saver": "OLED"},
-    "signalrgb": {"plugin": "", "lighting": "RGB"},
-    "rtssosd": {"plugin": "", "osd": "OSD"},
-    "homeassistant": {"plugin": "", "toggle": "HA", "service": "API", "state": "°C", "brightness": "±%", "scene": "★", "scenes_folder": "≡"},
-    "googleassistant": {"plugin": "", "command": "G"},
-    "googlehome": {"plugin": "", "control": "⌂"},
-    "wallpaperengine": {"plugin": "", "wallpaper": "▣", "playlist": "≡", "next": "→", "profile": "P", "pause": "Ⅱ", "play": "▶", "stop": "■", "mute": "×", "unmute": "♪"},
-    "weather": {"plugin": "", "current": "°C", "forecast": "±°"},
+GLYPHS = Path(__file__).resolve().parent / "glyphs"
+# Image name -> IconPark pictogram (tools/glyphs, rendered by make_store_art.js).
+IMAGES = {
+    "pcactivity": {"refresh": "Refresh"},
+    "clock": {"clock": "Time", "timer": "Timer", "stopwatch": "Stopwatch"},
+    "counter": {"counter": "AddOne", "note": "Notes", "clipboard": "Copy"},
+    "sysmonitor": {"cpu": "Cpu", "ram": "Memory", "gpu": "DashboardTwo", "temperature": "Thermometer"},
+    "nowplaying": {"play": "Play", "next": "GoEnd", "previous": "GoStart"},
+    "oledsaver": {"saver": "Moon", "saver-on": "Moon", "saver-off": "Moon"},
+    "signalrgb": {"lighting": "Platte"},
+    "rtssosd": {"osd": "ChartLine", "osd-on": "ChartLine", "osd-off": "ChartLine"},
+    "homeassistant": {"toggle": "SwitchButton", "service": "Lightning", "state": "Dashboard", "brightness": "Brightness", "color_temp": "Thermometer", "cycle": "PlayCycle", "scene": "Magic", "scenes_folder": "FolderOpen"},
+    "googleassistant": {"command": "Voice"},
+    "googlehome": {"control": "Home"},
+    "wallpaperengine": {"wallpaper": "Picture", "playlist": "MusicMenu", "next": "GoEnd", "profile": "User", "pause": "Pause", "play": "Play", "stop": "Square", "mute": "VolumeMute", "unmute": "VolumeNotice"},
+    "weather": {"current": "SunOne", "forecast": "Cloudy"},
 }
+ON, OFF = ("ON", (22, 128, 74)), ("OFF", (178, 30, 42))
+# Key images carrying a state badge; the library never shows them.
+STATES = {"osd-on": ON, "osd-off": OFF, "saver-on": ON, "saver-off": OFF}
 # Dedicated hues, shared geometry and lighting. No third-party brand marks.
 COLORS = {
     "pcactivity": ((43, 174, 178), (22, 75, 120)),
@@ -39,8 +44,8 @@ COLORS = {
 SCALE = 4
 
 
-def logo(name, size):
-    n = size * SCALE
+def tile(name, n):
+    """Rounded tile in the plugin colours, n pixels wide."""
     def p(v):
         return round(v * n / 144)
     top, bottom = COLORS[name]
@@ -55,6 +60,14 @@ def logo(name, size):
     mask = Image.new("L", (n, n))
     ImageDraw.Draw(mask).rounded_rectangle((p(4), p(4), n-p(4), n-p(4)), radius=p(28), fill=255)
     image.putalpha(mask)
+    return image
+
+
+def logo(name, size):
+    n = size * SCALE
+    def p(v):
+        return round(v * n / 144)
+    image = tile(name, n)
     d = ImageDraw.Draw(image)
     white = (255, 255, 255, 255)
     stroke = p(8)
@@ -113,31 +126,38 @@ def logo(name, size):
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def action_icon(name, text, size):
-    # Action names stay readable and use the same palette and rounded tile.
+def action_icon(name, action, size):
+    """One clear white pictogram on the plugin colours."""
     n = size * SCALE
-    image = logo(name, size).resize((n, n), Image.Resampling.NEAREST)
-    shade = Image.new("RGBA", (n, n), (12, 18, 32, 155))
-    alpha_mask = Image.new("L", (n, n))
-    alpha_mask.paste(155, (0, 0, n, n), image.getchannel("A"))
-    shade.putalpha(alpha_mask)
-    image = Image.alpha_composite(image, shade)
-    d = ImageDraw.Draw(image)
-    font = ImageFont.truetype(str(FONT), max(8, n // (4 if len(text) > 2 else 3)))
-    d.text((n / 2, n / 2), text, font=font, anchor="mm", fill="white", stroke_width=max(1, n // 125), stroke_fill=(20, 28, 42))
+    image = tile(name, n)
+    # Library icons are tiny: the pictogram takes more room there.
+    side = round(n * (0.74 if size <= 40 else 0.6))
+    top = (n - side) // 2
+    if action in STATES:
+        side = round(n * 0.5)
+        top = round(n * 0.13)
+    glyph = Image.open(GLYPHS / f"{IMAGES[name][action]}.png").convert("RGBA").resize((side, side), Image.Resampling.LANCZOS)
+    image.alpha_composite(glyph, ((n - side) // 2, top))
+    if action in STATES:
+        text, color = STATES[action]
+        d = ImageDraw.Draw(image)
+        d.rounded_rectangle((n * 0.2, n * 0.67, n * 0.8, n * 0.88), radius=n * 0.1, fill=color)
+        d.text((n / 2, n * 0.775), text, font=ImageFont.truetype(str(FONT), max(8, n // 7)), anchor="mm", fill="white", stroke_width=n // 200, stroke_fill="white")
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def main():
-    board = Image.new("RGB", (len(LABELS) * 180, 230), "#1b1e26")
+    board = Image.new("RGB", (len(IMAGES) * 180, 230), "#1b1e26")
     draw = ImageDraw.Draw(board)
     font = ImageFont.truetype(str(FONT), 15)
-    for col, (name, actions) in enumerate(LABELS.items()):
+    for col, (name, actions) in enumerate(IMAGES.items()):
         out = ROOT / "plugins" / f"com.novydeck.{name}.sdPlugin" / "images"
         out.mkdir(parents=True, exist_ok=True)
-        for action, text in actions.items():
+        for action in ("plugin", *actions):
             for size, suffix in ((20, "-icon"), (40, "-icon@2x"), (72, ""), (144, "@2x")):
-                (logo(name, size) if action == "plugin" else action_icon(name, text, size)).save(out / f"{action}{suffix}.png", optimize=True)
+                if action in STATES and size <= 40:
+                    continue
+                (logo(name, size) if action == "plugin" else action_icon(name, action, size)).save(out / f"{action}{suffix}.png", optimize=True)
         board.paste(logo(name, 144), (col * 180 + 18, 8), logo(name, 144))
         board.paste(logo(name, 28), (col * 180 + 76, 160), logo(name, 28))
         draw.text((col * 180 + 12, 200), name, font=font, fill="#e8eaf0")
