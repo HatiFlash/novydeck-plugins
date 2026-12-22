@@ -281,7 +281,7 @@
       "id": "com.novydeck.homeassistant",
       "name": "NovyDeck Home Assistant",
       "author": "NovyDeck",
-      "version": "1.6.0",
+      "version": "1.6.1",
       "description": "Control Home Assistant entities, states and groups, adjust light brightness and Kelvin, cycle themes, activate scenes and browse favourite options in a dynamic folder.",
       "description_fr": "Commandez les entit\u00e9s, \u00e9tats et groupes Home Assistant, r\u00e9glez luminosit\u00e9 et kelvins, parcourez les th\u00e8mes, activez les sc\u00e8nes et les options favorites dans un dossier dynamique.",
       "summary": "Home Assistant control and states",
@@ -336,8 +336,8 @@
       "tested_decks": [],
       "min_novydeck": "0.21.0",
       "requires": "Windows 10+; NovyDeck 0.21.0+; Home Assistant server and long-lived access token",
-      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.6/com.novydeck.homeassistant.streamDeckPlugin",
-      "sha256": "0143b2605dbf57f25685ea3c022b57da2caa32ef4548ae5a919427e0752db969",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.9/com.novydeck.homeassistant.streamDeckPlugin",
+      "sha256": "2fbb71503f7e582af79af94043333c84c56f9eaf0eef464a30a56c01dde785ce",
       "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.homeassistant.sdPlugin/images/plugin@2x.png",
       "screenshots": [
         "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/keys.png"
@@ -592,6 +592,32 @@
       "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.5/com.novydeck.pcactivity.streamDeckPlugin",
       "sha256": "a6bf2d8ec407a35e8bf74ed684d7881e8af18a92bc19ab5173dd1b928cdf765d",
       "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.pcactivity.sdPlugin/images/plugin@2x.png",
+      "screenshots": []
+    },
+    {
+      "id": "com.novydeck.weather",
+      "name": "NovyDeck Weather",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Current weather and daily forecast (today or tomorrow) using Open-Meteo with no API key required. Weather data by Open-Meteo.com (CC BY 4.0).",
+      "description_fr": "Météo actuelle et prévisions (aujourd'hui ou demain) via Open-Meteo sans clé API. Données météo par Open-Meteo.com (CC BY 4.0).",
+      "summary": "Current weather and forecast via Open-Meteo",
+      "summary_fr": "Météo actuelle et prévisions via Open-Meteo",
+      "category": "utilities",
+      "uuid": "com.novydeck.weather",
+      "actions": [
+        {"name": "Current Weather", "name_fr": "Météo actuelle"},
+        {"name": "Forecast", "name_fr": "Prévision"}
+      ],
+      "tags": ["weather", "forecast", "open-meteo"],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.weather.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; Internet access (Open-Meteo)",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.9/com.novydeck.weather.streamDeckPlugin",
+      "sha256": "63badf6a5089833b3728dfd420b3ec22a5424f1655bb237e2021ce534d375f7c",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.weather.sdPlugin/images/plugin@2x.png",
       "screenshots": []
     }
   ]
