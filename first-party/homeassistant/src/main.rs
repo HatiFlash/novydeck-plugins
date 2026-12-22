@@ -38,6 +38,38 @@ const MAX_CYCLE: usize = 200;
 const MAX_LIST: usize = 3000;
 const DEFAULT_WHITE_KELVIN: u32 = 4000;
 
+/// The same half-up 0–255 conversion used by the legacy "NN %" title.
+fn brightness_feedback(plan: Option<&HoldEngine>, live: Option<&Entity>) -> Value {
+    let brightness = plan
+        .filter(|p| !p.temperature)
+        .map(|p| p.target.min(100))
+        .or_else(|| {
+            live.and_then(|e| match e.state.as_str() {
+                "off" => Some(0),
+                "on" => e.attributes["brightness"]
+                    .as_u64()
+                    .filter(|&raw| raw <= 255)
+                    .map(|raw| ((raw * 100 + 127) / 255) as u32),
+                _ => None,
+            })
+        });
+    let state = if plan.is_some_and(|p| !p.temperature) {
+        if brightness == Some(0) {
+            "off"
+        } else {
+            "on"
+        }
+    } else {
+        match live.map(|e| e.state.as_str()) {
+            Some("on") => "on",
+            Some("off") => "off",
+            Some(other) => other,
+            None => "unknown",
+        }
+    };
+    json!({"brightness":brightness,"state":state})
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Direction {
     Up,
@@ -212,7 +244,10 @@ impl HoldEngine {
             target: base as u32,
             min: 0,
             max: 100,
-            step: settings["step"].as_u64().filter(|n| (1..=25).contains(n)).unwrap_or(1) as u32,
+            step: settings["step"]
+                .as_u64()
+                .filter(|n| (1..=25).contains(n))
+                .unwrap_or(1) as u32,
             temperature: false,
             color_temp_kelvin,
             sent: None,
@@ -223,7 +258,11 @@ impl HoldEngine {
             next_send: now,
             rate_limits: 0,
             steps: 0,
-            baseline: Some(if e.state.eq_ignore_ascii_case("off") { 0 } else { e.attributes["brightness"].as_u64().unwrap_or(0) as u8 }),
+            baseline: Some(if e.state.eq_ignore_ascii_case("off") {
+                0
+            } else {
+                e.attributes["brightness"].as_u64().unwrap_or(0) as u8
+            }),
             correction_attempts: 0,
         };
         plan.advance(1);
@@ -1379,18 +1418,42 @@ fn request(config: &Config, secret: &Secret, path: &str, body: Value) -> Result<
 fn read_brightness(config: &Config, secret: &Secret, entity: &str) -> Option<u8> {
     // L'identifiant a déjà été validé par start ; encoder les caractères hors chemin
     // pour ne jamais changer d'origine ou interroger un autre endpoint.
-    if !entity.starts_with("light.") || !entity.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'_') { return None; }
+    if !entity.starts_with("light.")
+        || !entity
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'_')
+    {
+        return None;
+    }
     let url = endpoint(&config.url, &format!("/api/states/{entity}")).ok()?;
     let token = secret.token_for(&config.url).ok()?;
-    if config.insecure && !url_is_local(&config.url) { return None; }
-    let response = http(config.insecure).ok()?.get(url).bearer_auth(token).send().ok()?;
-    if !response.status().is_success() { return None; }
+    if config.insecure && !url_is_local(&config.url) {
+        return None;
+    }
+    let response = http(config.insecure)
+        .ok()?
+        .get(url)
+        .bearer_auth(token)
+        .send()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
     let value: Value = response.json().ok()?;
-    if value["entity_id"].as_str() != Some(entity) { return None; }
+    if value["entity_id"].as_str() != Some(entity) {
+        return None;
+    }
     let state = value["state"].as_str()?;
-    if state.eq_ignore_ascii_case("off") { return Some(0); }
-    if !state.eq_ignore_ascii_case("on") { return None; }
-    value["attributes"]["brightness"].as_u64().filter(|n| *n <= 255).map(|n| n as u8)
+    if state.eq_ignore_ascii_case("off") {
+        return Some(0);
+    }
+    if !state.eq_ignore_ascii_case("on") {
+        return None;
+    }
+    value["attributes"]["brightness"]
+        .as_u64()
+        .filter(|n| *n <= 255)
+        .map(|n| n as u8)
 }
 
 // ------------------------------------------------------------ État automatique
@@ -1525,6 +1588,8 @@ struct Home {
     /// Dernier refus de `saveConnection`, affiché par l'inspecteur.
     save_error: String,
     monitor: Monitor,
+    /// Latest observed HA brightness/state per context, even when the visible label is unchanged.
+    observed_brightness: HashMap<String, Value>,
     plugin_states: plugin_states::Publisher,
     last_status: String,
     last_tick: Instant,
@@ -1558,6 +1623,7 @@ impl Home {
             seen: HashMap::new(),
             save_error: String::new(),
             monitor,
+            observed_brightness: HashMap::new(),
             plugin_states: plugin_states::Publisher::default(),
             last_status: String::new(),
             last_tick: Instant::now(),
@@ -1898,6 +1964,14 @@ impl Home {
                 None
             };
             sdk.image(ctx, &novydeck_sdk::render(&lines, color)?)?;
+            if key.action == BRIGHTNESS {
+                let id = key.settings["entity"].as_str().unwrap_or("");
+                let live = self.monitor.lookup(id).flatten();
+                sdk.feedback(
+                    ctx,
+                    brightness_feedback(key.brightness.as_ref(), live.as_ref()),
+                )?;
+            }
         }
         Ok(())
     }
@@ -2132,7 +2206,9 @@ impl Home {
                     brightness_call(&plan.0, plan.1, plan.2)
                 };
                 request(&config, &secret, path, body)?;
-                if plan.4 { observed = read_brightness(&config, &secret, &plan.0); }
+                if plan.4 {
+                    observed = read_brightness(&config, &secret, &plan.0);
+                }
                 Ok(())
             })();
             let _ = sender.send(BrightReply {
@@ -2230,6 +2306,7 @@ impl Home {
     }
     fn brightness_disappear(&mut self, ctx: &str) {
         self.keys.remove(ctx); // abandonne aussi la cible coalescée ; l'appel déjà lancé peut terminer.
+        self.observed_brightness.remove(ctx);
     }
     fn brightness_up(&mut self, ctx: &str) {
         if let Some(key) = self
@@ -2640,7 +2717,11 @@ impl Plugin for Home {
                     }
                     self.draw(&ctx, sdk)?;
                     sdk.alert(&ctx)?;
-                } else if self.keys.get(&ctx).is_some_and(|k| k.action == COLOR_TEMP) {
+                } else if self
+                    .keys
+                    .get(&ctx)
+                    .is_some_and(|k| k.action == COLOR_TEMP || k.action == BRIGHTNESS)
+                {
                     self.draw(&ctx, sdk)?;
                 }
             }
@@ -2711,17 +2792,18 @@ impl Plugin for Home {
         // Connexion en direct : au plus un passage toutes les 200 ms (cadence de l'hôte).
         let now = Instant::now();
         self.last_tick = now;
-        let mut changed_temperature = Vec::new();
+        let mut changed_feedback = Vec::new();
         for (ctx, key) in self.keys.iter_mut() {
             if let Some(plan) = key.brightness.as_mut() {
                 let before = plan.target;
                 plan.tick(now);
-                if key.action == COLOR_TEMP && plan.target != before {
-                    changed_temperature.push(ctx.clone());
+                if (key.action == COLOR_TEMP || key.action == BRIGHTNESS) && plan.target != before {
+                    changed_feedback.push(ctx.clone());
                 }
             }
         }
-        for ctx in changed_temperature {
+        // Publish the locally targeted value before dispatching the HTTP call to HA.
+        for ctx in changed_feedback {
             self.draw(&ctx, sdk)?;
         }
         self.brightness_dispatch();
@@ -2753,8 +2835,26 @@ impl Plugin for Home {
             } else if key.action != SERVICE
                 || !key.settings["group"].as_str().unwrap_or("").is_empty()
             {
+                let feedback_changed = if key.action == BRIGHTNESS {
+                    let id = key.settings["entity"].as_str().unwrap_or("");
+                    let live = self.monitor.lookup(id).flatten();
+                    if key.brightness.is_some() {
+                        // Maintien actif : la cible locale est affichée ; oublier la valeur
+                        // observée pour réémettre la valeur réelle au relâchement.
+                        self.observed_brightness.remove(&ctx);
+                        false
+                    } else {
+                        let observed = brightness_feedback(None, live.as_ref());
+                        self.observed_brightness
+                            .insert(ctx.clone(), observed.clone())
+                            .as_ref()
+                            != Some(&observed)
+                    }
+                } else {
+                    false
+                };
                 if let Some(label) = self.live_label(key) {
-                    if label != key.label {
+                    if label != key.label || feedback_changed {
                         if let Some(key) = self.keys.get_mut(&ctx) {
                             key.label = label;
                         }
@@ -3495,15 +3595,24 @@ mod tests {
 
         // 1. Clic + depuis brightness=7 (govee) : 4% échoue à bouger (reste à 7), correction 5% -> 12.
         let (final_up, posts_up) = run_tap("up", 7, Quant::Govee);
-        assert!(final_up > 7, "brightness doit monter depuis 7, obtenu {final_up}");
+        assert!(
+            final_up > 7,
+            "brightness doit monter depuis 7, obtenu {final_up}"
+        );
         assert_eq!(posts_up, vec![4, 5]);
 
         // 2. Clic - symétrique : avec govee depuis 12 (descend à 7) et avec quantification plafond depuis 10 (3% -> 10 inchangé, correction 2% -> 5).
         let (final_down_govee, posts_down_govee) = run_tap("down", 12, Quant::Govee);
-        assert!(final_down_govee < 12, "brightness doit descendre depuis 12, obtenu {final_down_govee}");
+        assert!(
+            final_down_govee < 12,
+            "brightness doit descendre depuis 12, obtenu {final_down_govee}"
+        );
         assert_eq!(posts_down_govee, vec![4]);
         let (final_down_ceil, posts_down_ceil) = run_tap("down", 10, Quant::CeilStep2);
-        assert!(final_down_ceil < 10, "brightness doit descendre depuis 10, obtenu {final_down_ceil}");
+        assert!(
+            final_down_ceil < 10,
+            "brightness doit descendre depuis 10, obtenu {final_down_ceil}"
+        );
         assert_eq!(posts_down_ceil, vec![3, 2]);
 
         // 3. État unavailable lors de la relecture HA : arrêt immédiat sans nouvelle tentative.
@@ -3520,7 +3629,11 @@ mod tests {
         fn govee(raw: u8, pct: u32) -> u8 {
             let ha = (pct * 255 + 50) / 100;
             let device = ha * 100 / 255;
-            let device = if device == raw as u32 * 100 / 255 { raw as u32 * 100 / 255 } else { device };
+            let device = if device == raw as u32 * 100 / 255 {
+                raw as u32 * 100 / 255
+            } else {
+                device
+            };
             (device * 255 / 100) as u8
         }
         let now = Instant::now();
@@ -3528,26 +3641,52 @@ mod tests {
             let mut raw = start;
             let mut p = Brightness::start(
                 &json!({"entity":"light.salon","direction":direction}),
-                Some(Some(Entity { state: "on".into(), attributes: json!({"brightness":start}) })), now,
-            ).unwrap();
+                Some(Some(Entity {
+                    state: "on".into(),
+                    attributes: json!({"brightness":start}),
+                })),
+                now,
+            )
+            .unwrap();
             // Reproduit keyUp suivi des réponses POST/GET, un envoi à la fois.
-            p.sent = Some(p.target); p.in_flight = true; p.held = false;
+            p.sent = Some(p.target);
+            p.in_flight = true;
+            p.held = false;
             for _ in 0..=5 {
                 raw = govee(raw, p.target);
                 p.complete(now, Ok(())).unwrap();
                 let before = p.target;
                 p.correct_tap(Some(raw));
-                if p.target == before { break; }
+                if p.target == before {
+                    break;
+                }
                 assert!(p.ready());
-                p.sent = Some(p.target); p.in_flight = true;
+                p.sent = Some(p.target);
+                p.in_flight = true;
             }
-            assert!(if direction == "up" { raw > start } else { raw < start }, "{direction}: {start} -> {raw}");
+            assert!(
+                if direction == "up" {
+                    raw > start
+                } else {
+                    raw < start
+                },
+                "{direction}: {start} -> {raw}"
+            );
             assert!(p.correction_attempts <= 5);
         }
         for (start, direction, expected) in [(255, "up", 100), (1, "down", 0)] {
-            let mut p = Brightness::start(&json!({"entity":"light.salon","direction":direction}), Some(Some(Entity { state: "on".into(), attributes: json!({"brightness":start}) })), now).unwrap();
+            let mut p = Brightness::start(
+                &json!({"entity":"light.salon","direction":direction}),
+                Some(Some(Entity {
+                    state: "on".into(),
+                    attributes: json!({"brightness":start}),
+                })),
+                now,
+            )
+            .unwrap();
             assert_eq!(p.target, expected);
-            p.sent = Some(p.target); p.held = false;
+            p.sent = Some(p.target);
+            p.held = false;
             p.correct_tap(Some(start));
             assert_eq!(p.target, expected);
         }
@@ -3555,12 +3694,27 @@ mod tests {
     #[test]
     fn brightness_step_validation_and_hold_multiplier() {
         let now = Instant::now();
-        for (setting, step) in [(json!(null),1), (json!(5),5), (json!(0),1), (json!(26),1), (json!("5"),1), (json!(2.5),1)] {
-            let mut p = Brightness::start(&json!({"entity":"light.salon","step":setting}), Some(Some(Entity { state:"on".into(), attributes:json!({"brightness":128}) })), now).unwrap();
+        for (setting, step) in [
+            (json!(null), 1),
+            (json!(5), 5),
+            (json!(0), 1),
+            (json!(26), 1),
+            (json!("5"), 1),
+            (json!(2.5), 1),
+        ] {
+            let mut p = Brightness::start(
+                &json!({"entity":"light.salon","step":setting}),
+                Some(Some(Entity {
+                    state: "on".into(),
+                    attributes: json!({"brightness":128}),
+                })),
+                now,
+            )
+            .unwrap();
             assert_eq!(p.step, step);
-            assert_eq!(p.target, 50+step);
-            p.tick(now+Duration::from_millis(250));
-            assert_eq!(p.target, 50+2*step);
+            assert_eq!(p.target, 50 + step);
+            p.tick(now + Duration::from_millis(250));
+            assert_eq!(p.target, 50 + 2 * step);
         }
     }
     #[test]
@@ -5484,5 +5638,319 @@ mod tests {
             Err("Dossier périmé")
         );
         assert!(matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
+    }
+
+    fn feedback_socket() -> (Client, std::thread::JoinHandle<Vec<Value>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let reader = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut socket = tungstenite::accept(stream).unwrap();
+            let mut messages = Vec::new();
+            while let Ok(message) = socket.read() {
+                if let tungstenite::Message::Text(text) = message {
+                    messages.push(serde_json::from_str(&text).unwrap());
+                }
+            }
+            messages
+        });
+        (Client::connect_local(port).unwrap(), reader)
+    }
+
+    #[test]
+    fn brightness_feedback_draw_and_conversion_are_exact() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key("ctx", BRIGHTNESS, &json!({"entity":"light.salon"}));
+        let (mut sdk, reader) = feedback_socket();
+        for (raw, expected) in [(0, 0), (255, 100), (128, 50)] {
+            home.monitor.set_test_entity(
+                "light.salon",
+                Entity {
+                    state: "on".into(),
+                    attributes: json!({"brightness":raw}),
+                },
+            );
+            home.draw("ctx", &mut sdk).unwrap();
+            assert_eq!(
+                brightness_feedback(None, home.monitor.lookup("light.salon").flatten().as_ref()),
+                json!({"brightness":expected,"state":"on"})
+            );
+        }
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "off".into(),
+                attributes: json!({"brightness":255}),
+            },
+        );
+        home.draw("ctx", &mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        assert_eq!(
+            messages.iter().filter(|v| v["event"] == "setTitle").count(),
+            4
+        );
+        assert_eq!(
+            messages.iter().filter(|v| v["event"] == "setImage").count(),
+            4
+        );
+        let feedback: Vec<_> = messages
+            .iter()
+            .filter(|v| v["event"] == "setFeedback")
+            .collect();
+        assert_eq!(feedback.len(), 4);
+        for (index, (pct, state)) in [(0, "on"), (100, "on"), (50, "on"), (0, "off")]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(feedback[index]["context"], "ctx");
+            assert_eq!(
+                feedback[index]["payload"],
+                json!({"brightness":pct,"state":state})
+            );
+        }
+    }
+
+    #[test]
+    fn brightness_feedback_tick_publishes_target_before_http_reply() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let mut plan = HoldEngine::start(
+            &json!({"entity":"light.salon","direction":"up"}),
+            home.monitor.lookup("light.salon"),
+            Instant::now(),
+        )
+        .unwrap();
+        assert_eq!(plan.target, 51);
+        plan.next_step = Instant::now() - Duration::from_secs(1);
+        plan.in_flight = true; // An HTTP call is still pending; tick must not wait for it.
+        home.keys.get_mut("ctx").unwrap().brightness = Some(plan);
+        let (mut sdk, reader) = feedback_socket();
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        assert!(messages.iter().any(|v| v["event"] == "setFeedback"
+            && v["context"] == "ctx"
+            && v["payload"] == json!({"brightness":52,"state":"on"})));
+        assert_eq!(home.keys["ctx"].brightness.as_ref().unwrap().target, 52);
+    }
+
+    #[test]
+    fn brightness_feedback_reemits_observed_value_after_hold_release() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let (mut sdk, reader) = feedback_socket();
+        home.tick(&mut sdk).unwrap(); // observed 50 %
+        let mut plan = HoldEngine::start(
+            &json!({"entity":"light.salon","direction":"up"}),
+            home.monitor.lookup("light.salon"),
+            Instant::now(),
+        )
+        .unwrap();
+        plan.next_step = Instant::now() - Duration::from_secs(1);
+        plan.in_flight = true;
+        home.keys.get_mut("ctx").unwrap().brightness = Some(plan);
+        home.tick(&mut sdk).unwrap(); // target 52 published
+        home.keys.get_mut("ctx").unwrap().brightness = None; // release, HA state unchanged
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        let values: Vec<_> = messages
+            .iter()
+            .filter(|v| v["event"] == "setFeedback")
+            .map(|v| v["payload"].clone())
+            .collect();
+        assert_eq!(
+            values,
+            vec![
+                json!({"brightness":50,"state":"on"}),
+                json!({"brightness":52,"state":"on"}),
+                json!({"brightness":50,"state":"on"})
+            ]
+        );
+    }
+
+    #[test]
+    fn no_brightness_feedback_for_toggle_action() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key("ctx", TOGGLE, &json!({"entity":"light.salon"}));
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let (mut sdk, reader) = feedback_socket();
+        home.draw("ctx", &mut sdk).unwrap();
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        assert!(!messages.iter().any(|v| v["event"] == "setFeedback"));
+    }
+
+    #[test]
+    fn brightness_feedback_state_changed_updates_after_live_label() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key("ctx", BRIGHTNESS, &json!({"entity":"light.salon"}));
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let (mut sdk, reader) = feedback_socket();
+        home.tick(&mut sdk).unwrap();
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":0}),
+            },
+        );
+        home.tick(&mut sdk).unwrap();
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "off".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        let values: Vec<_> = messages
+            .iter()
+            .filter(|v| v["event"] == "setFeedback")
+            .map(|v| v["payload"].clone())
+            .collect();
+        assert_eq!(
+            values,
+            vec![
+                json!({"brightness":50,"state":"on"}),
+                json!({"brightness":0,"state":"on"}),
+                json!({"brightness":0,"state":"off"})
+            ]
+        );
+    }
+
+    #[test]
+    fn brightness_hold_stops_when_entity_becomes_unavailable_or_unknown() {
+        for state in ["unavailable", "unknown"] {
+            let (mut home, _) = home_with(Config::default(), None);
+            home.insert_key(
+                "ctx",
+                BRIGHTNESS,
+                &json!({"entity":"light.salon","direction":"up"}),
+            );
+            home.monitor.set_test_entity(
+                "light.salon",
+                Entity {
+                    state: "on".into(),
+                    attributes: json!({"brightness":128}),
+                },
+            );
+            let mut plan = HoldEngine::start(
+                &json!({"entity":"light.salon","direction":"up"}),
+                home.monitor.lookup("light.salon"),
+                Instant::now(),
+            )
+            .unwrap();
+            plan.next_step = Instant::now() - Duration::from_secs(1);
+            home.keys.get_mut("ctx").unwrap().brightness = Some(plan);
+
+            home.monitor.set_test_entity(
+                "light.salon",
+                Entity {
+                    state: state.into(),
+                    attributes: json!({}),
+                },
+            );
+            let (mut sdk, reader) = feedback_socket();
+            home.tick(&mut sdk).unwrap();
+            drop(sdk);
+            let _ = reader.join().unwrap();
+
+            assert!(
+                home.keys["ctx"].brightness.is_none(),
+                "hold should stop when entity becomes {state}"
+            );
+            assert!(
+                home.bright_active.is_none(),
+                "no HTTP request should be dispatched when entity becomes {state}"
+            );
+        }
+    }
+
+    #[test]
+    fn brightness_disappear_clears_observed_brightness() {
+        let (mut home, _) = home_with(Config::default(), None);
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        home.monitor.set_test_entity(
+            "light.salon",
+            Entity {
+                state: "on".into(),
+                attributes: json!({"brightness":128}),
+            },
+        );
+        let (mut sdk, reader) = feedback_socket();
+        home.tick(&mut sdk).unwrap();
+        assert!(home.observed_brightness.contains_key("ctx"));
+
+        home.brightness_disappear("ctx");
+        assert!(!home.keys.contains_key("ctx"));
+        assert!(!home.observed_brightness.contains_key("ctx"));
+
+        // Reappear with the same observed state must emit setFeedback again.
+        home.insert_key(
+            "ctx",
+            BRIGHTNESS,
+            &json!({"entity":"light.salon","direction":"up"}),
+        );
+        home.tick(&mut sdk).unwrap();
+        drop(sdk);
+        let messages = reader.join().unwrap();
+        let values: Vec<_> = messages
+            .iter()
+            .filter(|v| v["event"] == "setFeedback")
+            .map(|v| v["payload"].clone())
+            .collect();
+        assert_eq!(
+            values,
+            vec![
+                json!({"brightness":50,"state":"on"}),
+                json!({"brightness":50,"state":"on"})
+            ]
+        );
     }
 }

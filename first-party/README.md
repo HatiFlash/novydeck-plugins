@@ -1,5 +1,11 @@
 # First-party plugins / Plugins maison
 
+## Home Assistant — brightness feedback / retour de luminosité
+
+EN: Brightness keys now send context-local `setFeedback` with the rounded 0–100% light level and on/off state on display, on local hold steps before the HA HTTP response, and on observed state updates. Legacy titles and images remain available for older NovyDeck versions. Unknown or unavailable readings send `brightness: null`.
+
+FR : Les touches Luminosité envoient désormais `setFeedback` (niveau arrondi de 0 à 100 % et état allumé/éteint) à l'affichage, pendant le maintien avant la réponse HTTP de HA et lors des mises à jour d'état. Titres et images restent envoyés pour les anciennes versions de NovyDeck. Une lecture indisponible transmet `brightness: null`.
+
 ## Wallpaper Engine Stop / Play — 1.0.6
 
 EN: Update Wallpaper Engine to **1.0.6**, then choose **Stop / Play (all screens)** from the installed plugin's actions. One key alternates Stop and Play; explicit commands and Pause / Play remain available. Playback state is shared locally across the plugin's keys and only changes after a successful CLI command. It is not synchronized with changes made outside the plugin. The initial state is unknown and the first press sends Stop. Windows tests use an inert CLI fixture, not a real Wallpaper Engine installation.
