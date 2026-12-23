@@ -2,10 +2,42 @@ use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
 use base64::Engine;
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde_json::{json, Value};
-use std::{collections::HashMap, io::Cursor, net::TcpStream, sync::mpsc, thread, time::Duration};
+use std::{
+    collections::HashMap,
+    io::Cursor,
+    net::TcpStream,
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
 use tungstenite::{connect, stream::MaybeTlsStream, Message};
 
+pub mod commands;
+pub mod face;
+pub mod faces;
+
 pub const SIZE: u32 = 144;
+/// Langue de NovyDeck, transmise au lancement du plugin.
+pub fn french() -> bool {
+    static FRENCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FRENCH.get_or_init(|| info_is_french(std::env::args().skip(1)))
+}
+fn info_is_french(args: impl IntoIterator<Item = String>) -> bool {
+    let mut args = args.into_iter();
+    args.by_ref().find(|arg| arg == "-info");
+    args.next()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|info| Some(info["application"]["language"].as_str()?.starts_with("fr")))
+        .unwrap_or(false)
+}
+/// Texte dans la langue de NovyDeck.
+pub fn tr(fr: &'static str, en: &'static str) -> &'static str {
+    if french() {
+        fr
+    } else {
+        en
+    }
+}
 const FONT: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
 
 #[derive(Debug, PartialEq, Eq)]
@@ -135,7 +167,14 @@ pub fn action_ack_message(
 pub trait Plugin {
     fn event(&mut self, event: Event, sdk: &mut Client) -> Result<(), String>;
     fn tick(&mut self, sdk: &mut Client) -> Result<(), String>;
+    /// Dessine l'image suivante des animations en cours. Rappelée toutes les 50 ms tant
+    /// qu'elle renvoie `true` ; une fois après chaque événement et chaque `tick` sinon.
+    fn frame(&mut self, _sdk: &mut Client) -> Result<bool, String> {
+        Ok(false)
+    }
 }
+/// Cadence des animations : fluide sur l'écran d'une touche, légère pour l'ordinateur.
+pub const FRAME: Duration = Duration::from_millis(50);
 
 /// Provenance of a reported state. `Local` is only the plugin's last successful command,
 /// not a measurement of external hardware or software.
@@ -202,6 +241,7 @@ pub struct Client {
     ws: tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
     plugin_states_capable: bool,
     action_ack_capable: bool,
+    own_effects: bool,
 }
 impl Client {
     /// Connect to a local NovyDeck host (also usable by protocol integration tests).
@@ -211,6 +251,7 @@ impl Client {
             ws,
             plugin_states_capable: false,
             action_ack_capable: false,
+            own_effects: false,
         })
     }
     pub fn action_ack_capable(&self) -> bool {
@@ -277,6 +318,16 @@ impl Client {
     pub fn alert(&mut self, context: &str) -> Result<(), String> {
         self.send(json!({"event":"showAlert", "context":context}))
     }
+    /// L'hôte laisse ce plugin dessiner sa réponse à l'appui (NovyDeck 0.24 et plus récent).
+    pub fn own_effects(&self) -> bool {
+        self.own_effects
+    }
+    /// Résultat d'un appui déjà animé par le plugin : l'hôte ne joue pas son propre effet.
+    pub fn result(&mut self, context: &str, ok: bool) -> Result<(), String> {
+        let event = if ok { "showOk" } else { "showAlert" };
+        self.send(json!({"event":event, "context":context,
+            "payload":{"novydeckAnimated":self.own_effects}}))
+    }
     pub fn log(&mut self, message: &str) -> Result<(), String> {
         self.send(json!({"event":"logMessage", "payload":{"message":message}}))
     }
@@ -289,6 +340,7 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
         ws,
         plugin_states_capable: false,
         action_ack_capable: false,
+        own_effects: false,
     };
     sdk.send(json!({"event":args.register_event, "uuid":args.uuid}))?;
     if let MaybeTlsStream::Plain(stream) = sdk.ws.get_mut() {
@@ -301,7 +353,10 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
             break;
         }
     });
+    let mut playing = false;
+    let mut last_frame = Instant::now();
     loop {
+        let mut due = false;
         match sdk.ws.read() {
             Ok(Message::Text(raw)) => match Event::parse(&raw) {
                 Ok(event) => {
@@ -309,8 +364,11 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
                         sdk.plugin_states_capable =
                             event.payload["pluginStates"].as_u64() == Some(1);
                         sdk.action_ack_capable = event.payload["actionAck"].as_u64() == Some(1);
+                        sdk.own_effects =
+                            event.payload["ownEffects"].as_u64() == Some(1) && face::motion();
                     }
-                    plugin.event(event, &mut sdk)?
+                    plugin.event(event, &mut sdk)?;
+                    due = true;
                 }
                 Err(err) => {
                     let _ = sdk.log(&format!("Invalid event: {err}"));
@@ -328,8 +386,13 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
         }
         while rx.try_recv().is_ok() {
             plugin.tick(&mut sdk)?;
+            due = true;
         }
-        thread::sleep(Duration::from_millis(20));
+        if due && !playing || playing && last_frame.elapsed() >= FRAME {
+            last_frame = Instant::now();
+            playing = plugin.frame(&mut sdk)?;
+        }
+        thread::sleep(Duration::from_millis(if playing { 10 } else { 20 }));
     }
 }
 
