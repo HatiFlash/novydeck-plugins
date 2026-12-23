@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "novydeck-sdk/assets/DejaVuSans.ttf"
 GLYPHS = Path(__file__).resolve().parent / "glyphs"
-# Image name -> IconPark pictogram (tools/glyphs, rendered by make_store_art.js).
+# Image name -> IconPark pictogram (tools/glyphs, rendered by make_glyphs.js).
 IMAGES = {
     "pcactivity": {"refresh": "Refresh"},
     "clock": {"clock": "Time", "timer": "Timer", "stopwatch": "Stopwatch"},

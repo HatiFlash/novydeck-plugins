@@ -58,7 +58,7 @@ def validate_registry(path):
         if not isinstance(plugin, dict):
             fail(f"{label}: doit être un objet")
         required = {"id", "name", "author", "version", "description", "homepage", "download", "sha256", "license", "tested_decks", "min_novydeck"}
-        allowed = required | {"description_fr", "uuid", "category", "summary", "summary_fr", "icon", "screenshots", "actions", "tags", "requires", "requires_fr", "tested_by_novydeck", "highlights", "highlights_fr", "setup", "setup_fr"}
+        allowed = required | {"description_fr", "uuid", "category", "summary", "summary_fr", "icon", "banner", "screenshots", "screenshots_fr", "captions", "captions_fr", "actions", "tags", "requires", "requires_fr", "tested_by_novydeck", "highlights", "highlights_fr", "setup", "setup_fr"}
         if not required <= plugin.keys() or plugin.keys() - allowed:
             fail(f"{label}: champs requis manquants ou champs inconnus")
         ident = plugin["id"]
@@ -106,14 +106,19 @@ def validate_registry(path):
         if "icon" in plugin:
             if Path(https_url(plugin["icon"], f"{label}.icon").path).suffix.lower() != ".png":
                 fail(f"{label}.icon: URL PNG requise")
-        for field, maximum in (("screenshots", 6), ("actions", 100), ("tags", 8)):
+        for field, maximum in (("screenshots", 6), ("screenshots_fr", 6), ("actions", 100), ("tags", 8)):
             if field in plugin and (not isinstance(plugin[field], list) or len(plugin[field]) > maximum):
                 fail(f"{label}.{field}: liste trop longue ou invalide")
-        for field in ("highlights", "highlights_fr", "setup", "setup_fr"):
+        for field in ("captions", "captions_fr", "highlights", "highlights_fr", "setup", "setup_fr"):
             lines = plugin.get(field, [])
             if not isinstance(lines, list) or len(lines) > 6 or any(not isinstance(line, str) or not line.strip() or len(line) > 200 for line in lines):
                 fail(f"{label}.{field}: six phrases de 200 caractères au plus")
-        for url in plugin.get("screenshots", []):
+        for field in ("captions", "captions_fr"):
+            shots = plugin.get(field.replace("captions", "screenshots"), plugin.get("screenshots", []))
+            if len(plugin.get(field, [])) > len(shots):
+                fail(f"{label}.{field}: plus de légendes que de captures")
+        banner = [plugin["banner"]] if "banner" in plugin else []
+        for url in [*plugin.get("screenshots", []), *plugin.get("screenshots_fr", []), *banner]:
             if Path(https_url(url, f"{label}.screenshots").path).suffix.lower() not in IMAGE_EXTENSIONS:
                 fail(f"{label}.screenshots: URL PNG/JPEG requise")
         for action in plugin.get("actions", []):
@@ -192,7 +197,8 @@ def check_images(plugin, index):
         image_dimensions(fetch_limited(plugin["icon"], 256 * 1024, label), True, label)
     for url in sorted({action["icon"] for action in plugin.get("actions", []) if "icon" in action}):
         image_dimensions(fetch_limited(url, 256 * 1024, label), True, label)
-    for i, url in enumerate(plugin.get("screenshots", [])):
+    banner = [plugin["banner"]] if "banner" in plugin else []
+    for i, url in enumerate([*plugin.get("screenshots", []), *plugin.get("screenshots_fr", []), *banner]):
         label = f"plugins[{index}].screenshots[{i}]"
         image_dimensions(fetch_limited(url, 2 * 1024 * 1024, label), False, label)
 
