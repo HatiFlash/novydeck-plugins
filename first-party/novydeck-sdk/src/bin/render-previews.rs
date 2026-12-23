@@ -1,88 +1,308 @@
+//! Dessine les touches des plugins, image par image, avec le code des plugins eux-mêmes.
+//! Usage : render-previews [dossier] ; une image fixe par touche, plus la suite de chaque animation.
+use novydeck_sdk::{
+    face::{command, Face, Glyph, Motion},
+    faces::{self, glyphs, tints, Sky, Voice},
+};
 use std::{fs, path::PathBuf};
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../previews");
-    fs::create_dir_all(&root)?;
-    // Les chiffres des aperçus proviennent de la machine de compilation, jamais d'exemples inventés.
-    let cpu = std::env::var("NOVYDECK_PREVIEW_CPU")
-        .ok()
-        .and_then(|v| v.parse::<u32>().ok())
-        .filter(|v| *v <= 100);
-    let ram = std::env::var("NOVYDECK_PREVIEW_RAM")
-        .ok()
-        .and_then(|v| v.parse::<u32>().ok())
-        .filter(|v| *v <= 100);
-    for (name, lines, gauge) in [
-        ("clock", vec!["12:34:56".into(), "22/10/2026".into()], None),
-        ("timer", vec!["Timer".into(), "03:25".into()], Some(0.68)),
-        ("stopwatch", vec!["Stopwatch".into(), "01:42".into()], None),
-        ("counter", vec!["Count".into(), "42".into()], None),
-        ("note", vec!["Note".into(), "Hello!".into()], None),
-        (
-            "clipboard",
-            vec!["Clipboard".into(), "Saved text".into()],
-            None,
-        ),
-        (
-            "cpu",
-            vec![
-                "CPU".into(),
-                cpu.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into()),
-            ],
-            cpu.map(|v| v as f32 / 100.0),
-        ),
-        (
-            "ram",
-            vec![
-                "RAM".into(),
-                ram.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into()),
-            ],
-            ram.map(|v| v as f32 / 100.0),
-        ),
-        ("gpu", vec!["GPU".into(), "—".into()], None),
-        ("temperature", vec!["CPU n/d".into(), "GPU —".into()], None),
-        (
-            "play",
-            vec!["Play/Pause".into(), "Example".into(), "Artist".into()],
-            None,
-        ),
-        ("next", vec!["Next".into(), "Example".into()], None),
-        ("previous", vec!["Previous".into(), "Example".into()], None),
-        ("saver", vec!["OLED OFF".into()], None),
-        ("toggle", vec!["Maison".into(), "on".into()], Some(1.0)),
-        (
-            "service",
-            vec!["Service".into(), "light.turn_on".into()],
-            None,
-        ),
-        ("state", vec!["État".into(), "19.5 °C".into()], None),
-        (
-            "googleassistant-command",
-            vec!["Google".into(), "Commande".into()],
-            None,
-        ),
-        (
-            "googlehome-control",
-            vec!["Home".into(), "Appareil".into()],
-            None,
-        ),
-        (
-            "wallpaperengine-wallpaper",
-            vec!["Wallpaper".into(), "Fond".into()],
-            None,
-        ),
-        ("wallpaperengine-playlist", vec!["Playlist".into()], None),
-        ("wallpaperengine-next", vec!["Suivant".into()], None),
-        ("wallpaperengine-profile", vec!["Profil".into()], None),
-        ("wallpaperengine-pause", vec!["Pause".into()], None),
-        ("wallpaperengine-play", vec!["Lecture".into()], None),
-        ("wallpaperengine-stop", vec!["Stop".into()], None),
-        ("wallpaperengine-mute", vec!["Muet".into()], None),
-        ("wallpaperengine-unmute", vec!["Son".into()], None),
-    ] {
-        fs::write(
-            root.join(format!("{name}.png")),
-            novydeck_sdk::render(&lines.iter().map(String::as_str).collect::<Vec<_>>(), gauge)?,
-        )?;
+
+/// Vingt images par seconde, comme sur le deck.
+const RATE: f32 = 20.0;
+struct Out(PathBuf);
+impl Out {
+    /// Une animation de `seconds`, et son image de référence prise à l'instant `rest`.
+    fn film(
+        &self,
+        name: &str,
+        seconds: f32,
+        rest: f32,
+        draw: impl Fn(f32) -> Face,
+    ) -> Result<(), String> {
+        let folder = self.0.join(name);
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        for i in 0..(seconds * RATE).round() as usize {
+            let png = draw(i as f32 / RATE).png()?;
+            fs::write(folder.join(format!("{i:03}.png")), png).map_err(|e| e.to_string())?;
+        }
+        fs::write(self.0.join(format!("{name}.png")), draw(rest).png()?).map_err(|e| e.to_string())
     }
-    Ok(())
+}
+fn main() -> Result<(), String> {
+    let root = std::env::args().nth(1).map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../previews"),
+        PathBuf::from,
+    );
+    let out = Out(root);
+    let ms = |t: f32| ((t.fract() * 1000.0) as u32, t as u32);
+    out.film("clock", 4.0, 3.5, |t| {
+        let (ms, s) = ms(t);
+        faces::clock("20:47", &format!("{:02}", 34 + s), faces::beat(34 + s, ms))
+    })?;
+    out.film("clock-date", 4.0, 3.5, |t| {
+        let (ms, s) = ms(t);
+        faces::clock("20:47", "23/12/2026", faces::beat(34 + s, ms))
+    })?;
+    out.film("timer", 4.0, 3.5, |t| {
+        let (ms, s) = ms(t);
+        let left = 205 - s;
+        let ring = (left as f32 + 1.0 - faces::beat(1, ms) * 60.0) / 300.0;
+        faces::duration(
+            &format!("{:02}:{:02}", left / 60, left % 60),
+            ring,
+            true,
+            true,
+            t / 0.4,
+        )
+    })?;
+    out.film("timer-end", 4.0, 0.1, |t| {
+        let (ms, s) = ms(t);
+        let left = 9 - s;
+        let ring = (left as f32 + 1.0 - faces::beat(1, ms) * 60.0) / 60.0;
+        faces::duration(&format!("00:{left:02}"), ring, true, true, 1.0)
+    })?;
+    out.film("alarm", 4.0, 0.25, |t| faces::alarm("C'est fini !", t))?;
+    out.film("stopwatch", 4.0, 3.5, |t| {
+        let (ms, s) = ms(t);
+        faces::duration(
+            &format!("01:{:02}", 38 + s),
+            faces::beat(38 + s, ms),
+            true,
+            false,
+            t / 0.4,
+        )
+    })?;
+    out.film("stopwatch-paused", 1.0, 0.9, |t| {
+        faces::duration("01:42", 0.7, false, false, t / 0.4)
+    })?;
+    out.film("counter", 1.0, 0.95, |t| {
+        faces::count(41, 42, "Compteur", t / 0.6)
+    })?;
+    out.film("counter-reset", 1.0, 0.95, |t| {
+        faces::count(42, 0, "Compteur", t / 0.6)
+    })?;
+    let press = |t: f32| (t < 0.9).then_some((t / 0.9, true));
+    out.film("note", 1.2, 1.1, |t| {
+        faces::note(
+            glyphs::NOTES,
+            "Bonjour, je reviens vers vous demain",
+            "Vide",
+            press(t),
+        )
+    })?;
+    out.film("clipboard", 1.2, 1.1, |t| {
+        faces::note(
+            glyphs::COPY,
+            "https://github.com/HatiFlash/NovyDeck",
+            "Vide",
+            press(t),
+        )
+    })?;
+    out.film("clipboard-empty", 0.1, 0.0, |_| {
+        faces::note(glyphs::COPY, "", "Vide", None)
+    })?;
+    // Courbes d'exemple : douces, bornées, jamais présentées comme une mesure.
+    let curve = |seed: f32, base: f32, wide: f32| {
+        move |t: f32| -> Vec<f32> {
+            (0..24)
+                .map(|i| {
+                    let x = i as f32 + t * 0.8;
+                    base + wide
+                        * ((x * 0.55 + seed).sin() * 0.6 + (x * 1.23 + seed * 2.0).sin() * 0.4)
+                })
+                .collect()
+        }
+    };
+    for (name, tint, label, detail, curve) in [
+        ("cpu", tints::MONITOR, "CPU", "", curve(1.0, 0.34, 0.16)),
+        ("ram", tints::RAM, "RAM", "20,1 Go", curve(2.0, 0.63, 0.02)),
+        ("gpu", tints::GPU, "GPU", "", curve(4.0, 0.56, 0.22)),
+    ] {
+        out.film(name, 6.0, 2.0, |t| {
+            let history = curve(t);
+            faces::gauge(tint, label, history.last().copied(), detail, &history)
+        })?;
+    }
+    out.film("gpu-hot", 0.1, 0.0, |_| {
+        faces::gauge(
+            tints::GPU,
+            "GPU",
+            Some(0.97),
+            "",
+            &curve(3.0, 0.86, 0.12)(0.0),
+        )
+    })?;
+    out.film("temperature", 6.0, 2.0, |t| {
+        faces::temperatures([
+            ("CPU", Some(58.0 + 5.0 * (t * 0.8).sin())),
+            ("GPU", Some(67.0 + 4.0 * (t * 0.6).cos())),
+        ])
+    })?;
+    // Pochette dessinée ici : aucune œuvre réelle n'est reproduite.
+    let cover = |a: [u8; 3], b: [u8; 3]| {
+        image::RgbaImage::from_fn(144, 144, |x, y| {
+            let (x, y) = (x as f32, y as f32);
+            let d = (x - 72.0).hypot(y - 58.0);
+            let sky = novydeck_sdk::face::mix(a, b, y / 144.0);
+            let c = if d < 34.0 && (y < 58.0 || (y as u32 / 5) % 2 == 0) {
+                [255, 224, 150]
+            } else {
+                sky
+            };
+            image::Rgba([c[0], c[1], c[2], 255])
+        })
+    };
+    let (one, two) = (
+        cover([250, 96, 130], [66, 30, 120]),
+        cover([60, 200, 210], [24, 40, 110]),
+    );
+    let song = |playing| faces::Track {
+        cover: Some(&one),
+        before: None,
+        title: "Route de nuit",
+        artist: "Exemple",
+        playing,
+        progress: Some(0.42),
+    };
+    out.film("nowplaying", 4.0, 0.6, |t| {
+        faces::track(&song(true), t, 1.0)
+    })?;
+    out.film("nowplaying-paused", 0.6, 0.55, |t| {
+        faces::track(&song(false), t, t / 0.5)
+    })?;
+    out.film("nowplaying-change", 1.6, 1.5, |t| {
+        let next = faces::Track {
+            cover: Some(&two),
+            before: Some((&one, t / 0.6)),
+            title: "Marée haute",
+            progress: Some(0.02),
+            ..song(true)
+        };
+        faces::track(&next, t, 1.0)
+    })?;
+    for (name, tint, glyph, motion) in [
+        ("next", tints::MEDIA, glyphs::NEXT, Motion::Right),
+        ("previous", tints::MEDIA, glyphs::PREVIOUS, Motion::Left),
+        ("wallpaper", tints::WALLPAPER, glyphs::PICTURE, Motion::Pop),
+        (
+            "wallpaper-playlist",
+            tints::WALLPAPER,
+            glyphs::MUSIC,
+            Motion::Pop,
+        ),
+        (
+            "wallpaper-next",
+            tints::WALLPAPER,
+            glyphs::NEXT,
+            Motion::Right,
+        ),
+        (
+            "wallpaper-profile",
+            tints::WALLPAPER,
+            glyphs::USER,
+            Motion::Pop,
+        ),
+        (
+            "wallpaper-pause",
+            tints::WALLPAPER,
+            glyphs::PAUSE,
+            Motion::Pop,
+        ),
+        (
+            "wallpaper-play",
+            tints::WALLPAPER,
+            glyphs::PLAY,
+            Motion::Pop,
+        ),
+        (
+            "wallpaper-stop",
+            tints::WALLPAPER,
+            glyphs::STOP,
+            Motion::Pop,
+        ),
+        (
+            "wallpaper-mute",
+            tints::WALLPAPER,
+            glyphs::MUTE,
+            Motion::Swing,
+        ),
+        (
+            "wallpaper-unmute",
+            tints::WALLPAPER,
+            glyphs::UNMUTE,
+            Motion::Swing,
+        ),
+    ] {
+        let glyph = Glyph::png(glyph);
+        out.film(name, 1.2, 1.1, |t| {
+            command(
+                tint,
+                &glyph,
+                motion,
+                (t < 0.9).then_some((t / 0.9, Some(true))),
+            )
+        })?;
+    }
+    out.film("saver-off", 0.1, 0.0, |_| faces::saver(0.0, 0.0))?;
+    out.film("saver-to-night", 1.4, 1.35, |t| faces::saver(t / 1.3, 0.0))?;
+    out.film("saver-on", faces::NIGHT_LOOP, 0.9, |t| faces::saver(1.0, t))?;
+    out.film("osd-on", 1.0, 0.95, |t| {
+        faces::osd(Some(true), "OSD", t / 0.7)
+    })?;
+    out.film("osd-off", 1.0, 0.95, |t| {
+        faces::osd(Some(false), "OSD", t / 0.7)
+    })?;
+    out.film("osd-unknown", 0.1, 0.0, |_| faces::osd(None, "OSD ?", 1.0))?;
+    out.film("lights-on", 1.6, 1.55, |t| {
+        faces::lights(
+            (t / 0.4).min(1.0),
+            novydeck_sdk::face::ease_out(t / 1.4),
+            "Allumer",
+        )
+    })?;
+    out.film("lights-off", 1.0, 0.95, |t| {
+        faces::lights(1.0 - (t / 0.6).min(1.0), 0.0, "Éteindre")
+    })?;
+    out.film("assistant", 0.1, 0.0, |_| {
+        faces::assistant("Allume le salon", Voice::Rest)
+    })?;
+    out.film("assistant-send", 2.8, 0.55, |t| {
+        let state = if t < 1.6 {
+            Voice::Sending(t)
+        } else {
+            Voice::Done((t - 1.6) / 1.1, true)
+        };
+        faces::assistant("Allume le salon", state)
+    })?;
+    out.film("house-on", 1.2, 1.1, |t| {
+        faces::house(
+            Some((t / 0.4).min(1.0)),
+            Some(((t / 0.9).min(1.0), Some(true))),
+        )
+    })?;
+    out.film("house-off", 1.2, 1.1, |t| {
+        faces::house(
+            Some(1.0 - (t / 0.4).min(1.0)),
+            Some(((t / 0.9).min(1.0), Some(true))),
+        )
+    })?;
+    out.film("house-unknown", 0.1, 0.0, |_| faces::house(None, None))?;
+    out.film("house-busy", 2.0, 0.6, |t| faces::house_busy(Some(0.0), t))?;
+    for (name, sky, value, small) in [
+        ("weather-sun", Sky::ClearDay, "24°", "Paris"),
+        ("weather-night", Sky::ClearNight, "11°", "Paris"),
+        ("weather-partly", Sky::PartlyDay, "19°", "Lyon"),
+        ("weather-partly-night", Sky::PartlyNight, "9°", "Lyon"),
+        ("weather-cloudy", Sky::Cloudy, "15°", "Lille"),
+        ("weather-fog", Sky::Fog, "6°", "Nantes"),
+        ("weather-rain", Sky::Rain, "12°", "Brest"),
+        ("weather-snow", Sky::Snow, "-2°", "Grenoble"),
+        ("weather-storm", Sky::Storm, "21°", "Toulouse"),
+        ("weather-forecast", Sky::Rain, "8° / 14°", "Demain"),
+        ("weather-offline", Sky::Offline, "—", "Hors ligne"),
+    ] {
+        out.film(name, 5.2, 0.05, |t| faces::weather(sky, value, small, t))?;
+    }
+    out.film("activity", 1.4, 1.35, |t| {
+        faces::activity("Actif", true, t / 1.2)
+    })
 }
