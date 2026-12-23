@@ -1,0 +1,12 @@
+{
+  "Name": "NovyDeck Weather",
+  "Description": "Météo actuelle et prévisions (aujourd'hui ou demain) via Open-Meteo sans clé API. Données météo par Open-Meteo.com (CC BY 4.0).",
+  "com.novydeck.weather.current": {
+    "Name": "Météo actuelle",
+    "Tooltip": "Température et conditions du moment."
+  },
+  "com.novydeck.weather.forecast": {
+    "Name": "Prévision",
+    "Tooltip": "Prévision du jour ou du lendemain."
+  }
+}

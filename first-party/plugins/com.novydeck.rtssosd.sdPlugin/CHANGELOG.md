@@ -2,6 +2,7 @@
 
 ## 1.1.0
 - The curve draws itself when the OSD turns on and falls flat when it turns off / La courbe se trace quand l'OSD s'allume et retombe quand il s'éteint.
+- Action names in French / Noms des actions en français.
 
 ## 1.0.2
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.

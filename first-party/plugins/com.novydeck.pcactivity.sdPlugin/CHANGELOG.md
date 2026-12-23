@@ -2,6 +2,7 @@
 
 ## 0.2.0
 - The key now says what the PC is doing (gaming, video, active, away), with a heartbeat when it changes / La touche dit ce que fait le PC (en jeu, vidéo, actif, au repos), avec une onde à chaque changement.
+- Action names in French / Noms des actions en français.
 
 ## 0.1.1
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.

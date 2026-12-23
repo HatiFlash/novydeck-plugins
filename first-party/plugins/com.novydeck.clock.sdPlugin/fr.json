@@ -1,0 +1,16 @@
+{
+  "Name": "NovyDeck Clock",
+  "Description": "Horloge, minuteur et chronomètre natifs pour Stream Deck.",
+  "com.novydeck.clock.clock": {
+    "Name": "Horloge",
+    "Tooltip": "L'heure en direct, avec la date si vous le souhaitez."
+  },
+  "com.novydeck.clock.timer": {
+    "Name": "Minuteur",
+    "Tooltip": "Appui bref : démarrer ou mettre en pause. Appui long : remise à zéro."
+  },
+  "com.novydeck.clock.stopwatch": {
+    "Name": "Chronomètre",
+    "Tooltip": "Appui bref : démarrer ou mettre en pause. Appui long : remise à zéro."
+  }
+}

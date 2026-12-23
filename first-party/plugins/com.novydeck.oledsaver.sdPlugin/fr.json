@@ -1,0 +1,8 @@
+{
+  "Name": "NovyDeck OLED Saver",
+  "Description": "Recouvre les écrans à masquer (à cocher, ou tous sauf le principal) d'une fenêtre noire sans bordure (mode cinéma : ON/OFF, OFF robuste, focus conservé en option) ; aucun réglage d'alimentation Windows modifié.",
+  "com.novydeck.oledsaver.saver": {
+    "Name": "Économiseur OLED",
+    "Tooltip": "Masque ou découvre les écrans choisis."
+  }
+}

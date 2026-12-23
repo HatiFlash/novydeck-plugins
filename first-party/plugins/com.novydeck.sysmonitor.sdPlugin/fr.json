@@ -1,0 +1,20 @@
+{
+  "Name": "NovyDeck System Monitor",
+  "Description": "Moniteur natif CPU, RAM et moteurs GPU avec température GPU NVIDIA ; température CPU indisponible sans pilote tiers.",
+  "com.novydeck.sysmonitor.cpu": {
+    "Name": "CPU",
+    "Tooltip": "Charge actuelle du processeur."
+  },
+  "com.novydeck.sysmonitor.ram": {
+    "Name": "RAM",
+    "Tooltip": "Mémoire utilisée."
+  },
+  "com.novydeck.sysmonitor.gpu": {
+    "Name": "GPU",
+    "Tooltip": "Activité de la carte graphique."
+  },
+  "com.novydeck.sysmonitor.temperature": {
+    "Name": "Température",
+    "Tooltip": "Température de la carte graphique NVIDIA."
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "Name": "NovyDeck SignalRGB Lighting",
+  "Description": "Active ou désactive explicitement le canvas SignalRGB local ; OFF envoie du noir globalement sans couper l'alimentation.",
+  "com.novydeck.signalrgb.lighting": {
+    "Name": "Éclairage SignalRGB ON/OFF",
+    "Tooltip": "Active ou coupe l'éclairage global."
+  }
+}
