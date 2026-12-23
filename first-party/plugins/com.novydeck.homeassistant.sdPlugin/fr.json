@@ -1,0 +1,40 @@
+{
+  "Name": "NovyDeck Home Assistant",
+  "Description": "Commandez les entités, états et groupes Home Assistant, réglez luminosité et kelvins, parcourez les thèmes, activez les scènes et les options favorites dans un dossier dynamique.",
+  "com.novydeck.homeassistant.toggle": {
+    "Name": "Basculer une entité",
+    "Tooltip": "Allume ou éteint une lumière, une prise ou un autre appareil."
+  },
+  "com.novydeck.homeassistant.service": {
+    "Name": "Appeler un service",
+    "Tooltip": "Lance n'importe quel service Home Assistant."
+  },
+  "com.novydeck.homeassistant.state": {
+    "Name": "Afficher un état",
+    "Tooltip": "Affiche la valeur d'un capteur ou d'un appareil."
+  },
+  "com.novydeck.homeassistant.auto": {
+    "Name": "État automatique",
+    "Tooltip": "Se déclenche quand un état respecte votre règle."
+  },
+  "com.novydeck.homeassistant.brightness": {
+    "Name": "Luminosité +/-",
+    "Tooltip": "Un pas par appui, plus vite en maintenant."
+  },
+  "com.novydeck.homeassistant.color_temp": {
+    "Name": "Température +/-",
+    "Tooltip": "Lumière plus chaude ou plus froide, en kelvins."
+  },
+  "com.novydeck.homeassistant.cycle": {
+    "Name": "Thème suivant / précédent / aléatoire",
+    "Tooltip": "Option, effet ou scène : suivant, précédent ou au hasard."
+  },
+  "com.novydeck.homeassistant.scene": {
+    "Name": "Scène / effet",
+    "Tooltip": "Lance une scène, une option ou un effet lumineux."
+  },
+  "com.novydeck.homeassistant.scenes_folder": {
+    "Name": "Dossier de scènes",
+    "Tooltip": "Ouvre un dossier rempli de vos scènes ou de vos effets."
+  }
+}

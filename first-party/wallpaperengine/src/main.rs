@@ -85,16 +85,6 @@ impl Wallpaper {
             None => "",
         }
     }
-    fn refresh_pause_titles(&self,sdk:&mut Client)->Result<(),String>{
-        let label=if self.playback==Playback::Paused {"Play / Lecture"} else {"Pause"};
-        for (ctx,action) in &self.actions {if action=="pause" {sdk.title(ctx,label)?;}}
-        Ok(())
-    }
-    fn refresh_stopplay_titles(&self,sdk:&mut Client)->Result<(),String>{
-        let label=if self.playback==Playback::Stopped {"Play / Lecture"} else {"Stop / Arrêt"};
-        for (ctx,action) in &self.actions {if action=="stopplay" {sdk.title(ctx,label)?;}}
-        Ok(())
-    }
 }
 impl Plugin for Wallpaper {
     fn event(&mut self,e:Event,sdk:&mut Client)->Result<(),String>{
@@ -103,9 +93,8 @@ impl Plugin for Wallpaper {
             "willAppear"=>{
                 self.states.insert(ctx.clone(),e.settings().clone());
                 if let Some(action)=e.action.strip_prefix(PREFIX){self.actions.insert(ctx.clone(),action.into());}
-                if self.actions.get(&ctx).is_some_and(|a|a=="pause") {self.refresh_pause_titles(sdk)?;}
-                else if self.actions.get(&ctx).is_some_and(|a|a=="stopplay") {self.refresh_stopplay_titles(sdk)?;}
-                else {sdk.title(&ctx,"Wallpaper")?;}
+                // Le pictogramme suffit : un ancien titre ne doit pas rester par-dessus.
+                sdk.title(&ctx,"")?;
                 if self.actions.get(&ctx).is_some_and(|a|matches!(a.as_str(),"pause"|"play"|"stopplay")) {sdk.send(self.appearance_state(&ctx))?;}
                 self.redraw();
             },
@@ -116,7 +105,7 @@ impl Plugin for Wallpaper {
                 let action=self.command_for(&ctx).to_owned();
                 let settings=self.states.get(&ctx).cloned().unwrap_or(Value::Null);
                 match run(&action,&settings){
-                    Ok(())=>{for message in self.command_messages(&ctx,true){sdk.send(message)?;}self.refresh_pause_titles(sdk)?;self.refresh_stopplay_titles(sdk)?;self.redraw();self.keys.result(&ctx,true,sdk)?;},
+                    Ok(())=>{for message in self.command_messages(&ctx,true){sdk.send(message)?;}self.redraw();self.keys.result(&ctx,true,sdk)?;},
                     Err(message)=>{sdk.inspector(&ctx,json!({"type":"message","message":message}))?;self.keys.result(&ctx,false,sdk)?;}
                 }
             },_=>(),

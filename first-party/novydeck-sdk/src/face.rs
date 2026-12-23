@@ -14,6 +14,11 @@ use tiny_skia::{
 };
 
 pub const SIDE: f32 = crate::SIZE as f32;
+/// Les faces se dessinent sur 144 pixels ; `large` les agrandit sans flou pour les bannières.
+const ZOOM: u32 = if cfg!(feature = "large") { 4 } else { 1 };
+fn enlarge() -> Transform {
+    Transform::from_scale(ZOOM as f32, ZOOM as f32)
+}
 pub const WHITE: Rgb = [255, 255, 255];
 pub const MUTED: Rgb = [156, 168, 190];
 pub const GREEN: Rgb = [52, 211, 133];
@@ -100,7 +105,7 @@ pub struct Face {
 impl Face {
     fn empty() -> Self {
         Self {
-            pix: Pixmap::new(crate::SIZE, crate::SIZE).expect("taille de touche"),
+            pix: Pixmap::new(crate::SIZE * ZOOM, crate::SIZE * ZOOM).expect("taille de touche"),
         }
     }
     fn vertical(top: Rgb, bottom: Rgb) -> Self {
@@ -140,8 +145,7 @@ impl Face {
     }
     fn fill_all(&mut self, paint: &Paint) {
         let whole = Rect::from_xywh(0.0, 0.0, SIDE, SIDE).expect("touche");
-        self.pix
-            .fill_rect(whole, paint, Transform::identity(), None);
+        self.pix.fill_rect(whole, paint, enlarge(), None);
     }
     /// Halo doux centré.
     pub fn glow(&mut self, cx: f32, cy: f32, radius: f32, rgb: Rgb, alpha: f32) {
@@ -173,13 +177,8 @@ impl Face {
             return;
         }
         if let Some(path) = PathBuilder::from_circle(cx, cy, radius) {
-            self.pix.fill_path(
-                &path,
-                &solid(rgb, alpha),
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
+            self.pix
+                .fill_path(&path, &solid(rgb, alpha), FillRule::Winding, enlarge(), None);
         }
     }
     pub fn rounded(&mut self, at: [f32; 4], radius: f32, rgb: Rgb, alpha: f32) {
@@ -188,13 +187,8 @@ impl Face {
             return;
         }
         if let Some(path) = rounded_path(x, y, w, h, radius.min(w / 2.0).min(h / 2.0)) {
-            self.pix.fill_path(
-                &path,
-                &solid(rgb, alpha),
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
+            self.pix
+                .fill_path(&path, &solid(rgb, alpha), FillRule::Winding, enlarge(), None);
         }
     }
     pub fn polygon(&mut self, points: &[(f32, f32)], rgb: Rgb, alpha: f32) {
@@ -208,13 +202,8 @@ impl Face {
         }
         path.close();
         if let Some(path) = path.finish() {
-            self.pix.fill_path(
-                &path,
-                &solid(rgb, alpha),
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
+            self.pix
+                .fill_path(&path, &solid(rgb, alpha), FillRule::Winding, enlarge(), None);
         }
     }
     /// Ligne brisée à bouts ronds.
@@ -238,13 +227,8 @@ impl Face {
             line_join: LineJoin::Round,
             ..Stroke::default()
         };
-        self.pix.stroke_path(
-            path,
-            &solid(rgb, alpha),
-            &stroke,
-            Transform::identity(),
-            None,
-        );
+        self.pix
+            .stroke_path(path, &solid(rgb, alpha), &stroke, enlarge(), None);
     }
     /// Arc de cercle ; 0° en haut, sens des aiguilles d'une montre.
     pub fn arc(
@@ -316,11 +300,12 @@ impl Face {
         if alpha <= 0.0 || text.is_empty() {
             return;
         }
-        let px = px * (room / Self::text_width(text, px).max(1.0)).min(1.0);
+        let px = px * (room / Self::text_width(text, px).max(1.0)).min(1.0) * ZOOM as f32;
+        let (cx, baseline) = (cx * ZOOM as f32, baseline * ZOOM as f32);
         let font = font();
         let scaled = font.as_scaled(PxScale::from(px));
         let mut x = cx - Self::text_width(text, px) / 2.0;
-        let side = crate::SIZE as i32;
+        let side = (crate::SIZE * ZOOM) as i32;
         let data = self.pix.data_mut();
         for c in text.chars() {
             let id = scaled.glyph_id(c);
@@ -374,7 +359,7 @@ impl Face {
         }
         let own = image.width() as f32;
         // Une forte réduction directe scintille : on la prépare par moitiés.
-        let mut scale = size / own;
+        let mut scale = size * ZOOM as f32 / own;
         while scale < 0.5 {
             let half = image.width() / 2;
             let Some(mut smaller) = Pixmap::new(half, half) else {
@@ -395,7 +380,7 @@ impl Face {
         let place = Transform::from_translate(-middle, -middle)
             .post_scale(scale, scale)
             .post_rotate(angle)
-            .post_translate(cx, cy);
+            .post_translate(cx * ZOOM as f32, cy * ZOOM as f32);
         self.pix
             .draw_pixmap(0, 0, image.as_ref(), &bilinear(alpha), place, None);
     }
@@ -412,7 +397,8 @@ impl Face {
             -(image.height() as f32) / 2.0,
         )
         .post_scale(scale, scale)
-        .post_translate(SIDE / 2.0, SIDE / 2.0);
+        .post_translate(SIDE / 2.0, SIDE / 2.0)
+        .post_concat(enlarge());
         self.pix
             .draw_pixmap(0, 0, source.as_ref(), &bilinear(1.0), place, None);
     }

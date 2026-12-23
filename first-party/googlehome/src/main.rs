@@ -245,11 +245,11 @@ impl Plugin for Home {
     fn event(&mut self,e:Event,sdk:&mut Client)->Result<(),String> {
         let ctx=e.context.clone();
         let result = (|| -> Result<(),String> { match e.name.as_str() {
-            "willAppear" => { self.settings.insert(ctx.clone(),e.settings().clone()); self.houses.insert(ctx.clone(),House{dirty:true,..House::default()}); sdk.title(&ctx,"Home")?; },
+            "willAppear" => { self.settings.insert(ctx.clone(),e.settings().clone()); self.houses.insert(ctx.clone(),House{dirty:true,..House::default()}); sdk.title(&ctx,"")?; },
             "willDisappear" => { self.settings.remove(&ctx); self.houses.remove(&ctx); },
             "didReceiveSettings" => { self.settings.insert(ctx.clone(),e.settings().clone()); },
             "propertyInspectorDidAppear" => self.status(&ctx,sdk)?,
-            "keyDown" if e.action==ACTION => { let busy=BusyGuard::acquire(&EXECUTING)?; let s=self.settings.get(&ctx).cloned().unwrap_or(Value::Null); let tx=self.tx.as_ref().ok_or("Channel unavailable")?.clone(); sdk.title(&ctx,"…")?; if let Some(house)=self.houses.get_mut(&ctx) { house.waiting=Some(Instant::now()); } let outcome_ctx=ctx.clone(); thread::spawn(move|| { let result=execute(s); let _=tx.send(Outcome::Execute(outcome_ctx,result)); drop(busy); }); },
+            "keyDown" if e.action==ACTION => { let busy=BusyGuard::acquire(&EXECUTING)?; let s=self.settings.get(&ctx).cloned().unwrap_or(Value::Null); let tx=self.tx.as_ref().ok_or("Channel unavailable")?.clone(); sdk.title(&ctx,"")?; if let Some(house)=self.houses.get_mut(&ctx) { house.waiting=Some(Instant::now()); } let outcome_ctx=ctx.clone(); thread::spawn(move|| { let result=execute(s); let _=tx.send(Outcome::Execute(outcome_ctx,result)); drop(busy); }); },
             "sendToPlugin" if e.action.is_empty() || e.action==ACTION => match e.payload["type"].as_str().unwrap_or("") {
                 "status" => self.status(&ctx,sdk)?,
                 "disconnect" => { match fs::remove_file(path()?) { Ok(())=>(),Err(err) if err.kind()==std::io::ErrorKind::NotFound=>(),Err(_)=>return Err("Credential deletion failed".into()) };self.status(&ctx,sdk)?; },
@@ -264,7 +264,7 @@ impl Plugin for Home {
         while let Ok(outcome)=self.rx.as_ref().ok_or("Channel unavailable")?.try_recv() { match outcome {
             Outcome::Connect(ctx,r) => { sdk.inspector(&ctx,json!({"type":"message","message":r.as_ref().map(|_|"Connected / Connecté").unwrap_or_else(|e|e.as_str())}))?; self.status(&ctx,sdk)?; },
             Outcome::List(ctx,r) => match r { Ok(homes)=>sdk.inspector(&ctx,json!({"type":"homes","homes":homes}))?,Err(message)=>sdk.inspector(&ctx,json!({"type":"message","message":message}))? },
-            Outcome::Execute(ctx,r) => match r { Ok(state)=>{sdk.title(&ctx,"Home")?;match state {Some(on)=>sdk.state(&ctx,on,StateSource::Confirmed)?,None=>sdk.state_unknown(&ctx)?};self.finish(&ctx,Some(state),sdk)?;},Err(e)=>{sdk.state_unknown(&ctx)?;sdk.title(&ctx,&e)?;self.finish(&ctx,None,sdk)?;} },
+            Outcome::Execute(ctx,r) => match r { Ok(state)=>{sdk.title(&ctx,"")?;match state {Some(on)=>sdk.state(&ctx,on,StateSource::Confirmed)?,None=>sdk.state_unknown(&ctx)?};self.finish(&ctx,Some(state),sdk)?;},Err(e)=>{sdk.state_unknown(&ctx)?;sdk.title(&ctx,&e)?;self.finish(&ctx,None,sdk)?;} },
         } } Ok(())
     }
     fn frame(&mut self,sdk:&mut Client)->Result<bool,String> {
