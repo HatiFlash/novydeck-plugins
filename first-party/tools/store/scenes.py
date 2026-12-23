@@ -1,0 +1,216 @@
+"""Ce que montre la fiche de chaque plugin : touches, réglages, animation et enchaînements.
+
+Chaque texte est un couple (français, anglais). Les images des touches sont celles que le plugin
+dessine lui-même (render-previews) ; la fenêtre est celle de NovyDeck.
+"""
+
+N = "com.novydeck."
+
+
+def key(plugin, action, face=None, settings=None, **more):
+    """Une touche : `face` est une image de render-previews, ou « nom@12 » pour la 12e image du film."""
+    return {"plugin": N + plugin, "action": f"{N}{plugin}.{action}", "face": face,
+            "settings": settings or {}, **more}
+
+
+def ident(name):
+    """Identifiant complet ; les plugins d'autres auteurs sont nommés en entier."""
+    return name if "." in name else N + name
+
+
+def other(plugin, action, title):
+    """Touche d'un plugin d'un autre auteur : son image de fond et le texte qu'il envoie."""
+    return {"plugin": plugin, "action": action, "face": None, "settings": {}, "title": title}
+
+
+def do(plugin, action, settings):
+    return {"plugin": N + plugin, "action": f"{N}{plugin}.{action}", "settings": settings}
+
+
+def wait(ms):
+    return {"type": "delay", "ms": ms}
+
+
+MONITORS = [{"index": 0, "name": r"\\.\DISPLAY1", "width": 2560, "height": 1440, "x": 0, "y": 0, "primary": True},
+            {"index": 1, "name": r"\\.\DISPLAY2", "width": 1920, "height": 1080, "x": 2560, "y": 0, "primary": False}]
+SECOND = [{"name": r"\\.\DISPLAY2", "index": 1, "x": 2560, "y": 0, "w": 1920, "h": 1080}]
+ENTITIES = [("light.salon", ("Lampe du salon", "Living room lamp"), "light", "on", ""),
+            ("switch.tv", ("Prise télé", "TV plug"), "switch", "off", ""),
+            ("sensor.temp", ("Température du salon", "Living room temperature"), "sensor", "21.5", "°C"),
+            ("scene.cinema", ("Cinéma", "Cinema"), "scene", "", "")]
+
+
+def home_assistant(lang):
+    return [{"type": "status", "connected": True, "hasToken": True, "code": "connected",
+             "url": "http://homeassistant.local:8123"},
+            {"type": "list", "status": "ok", "entities": [
+                {"id": i, "name": name[lang], "domain": domain, "state": state, "unit": unit, "brightness": 153}
+                for i, name, domain, state, unit in ENTITIES]},
+            {"type": "groups", "groups": []}]
+
+
+def google_home(lang):
+    names = [("Lampe du salon", "Living room lamp"), ("Ventilateur", "Fan"), ("Bandeau LED", "LED strip")]
+    return [{"type": "status", "connected": True}, {"type": "homes", "homes": [
+        {"id": "h", "name": ("Maison", "Home")[lang],
+         "rooms": [{"id": "r", "name": ("Salon", "Living room")[lang]}, {"id": "c", "name": ("Chambre", "Bedroom")[lang]}],
+         "devices": [{"id": str(i), "name": name[lang]} for i, name in enumerate(names)]}]}]
+
+
+CITY = {"locationMode": "city", "city": "Paris", "unit": "c", "showCity": True, "refreshMinutes": 15}
+NIGHT = {"mode": "on", "look": "night"}
+
+PLUGINS = {
+    "com.elgato.cpu": {
+        "tint": (70, 140, 220), "profile": ("Bureau", "Desk"), "settings": [],
+        "keys": [other("com.elgato.cpu", "com.elgato.cpu.cpu", "37%")],
+        "deck": ("La charge du processeur, mise à jour chaque seconde (valeur d'exemple)", "The processor load, updated every second (sample value)"),
+        "film": (("Le texte suit la charge du processeur", "The text follows the processor load"),
+                 [("5%", ("Au repos", "Idle")), ("37%", ("En travail", "Working")), ("92%", ("Forte charge", "Heavy load"))], "sans ordre"),
+    },
+    "com.barraider.stopwatch": {
+        "tint": (90, 120, 160), "profile": ("Bureau", "Desk"), "settings": [],
+        "keys": [other("com.barraider.stopwatch", "com.barraider.stopwatch", "00:04:12")],
+        "deck": ("Le temps écoulé sur une touche (valeur d'exemple)", "The elapsed time on a key (sample value)"),
+        "film": (("Un appui démarre le chronomètre, le suivant le met en pause", "One press starts the stopwatch, the next one pauses it"),
+                 [("00:00:00", ("Prêt", "Ready")), ("00:04:12", ("En cours", "Running")), ("01:12:36", ("En pause", "Paused"))]),
+    },
+    "clock": {
+        "tint": (74, 138, 222), "profile": ("Bureau", "Desk"),
+        "keys": [key("clock", "clock", "clock"), key("clock", "clock", "clock-date", {"showDate": True}),
+                 key("clock", "timer", "timer"), key("clock", "timer", "timer-end", {"seconds": 60}),
+                 key("clock", "stopwatch", "stopwatch")],
+        "deck": ("Horloge, date, minuteur et chronomètre sur vos touches", "Clock, date, timer and stopwatch on your keys"),
+        "settings": [("timer", {"seconds": 1500}, None, ("Une durée en un clic, ou à la seconde près", "A duration in one click, or to the second")),
+                     ("clock", {"showDate": True}, None, ("Format 24 h ou 12 h, avec ou sans la date", "24 or 12-hour format, with or without the date"))],
+        "film": (("L'anneau se vide, passe à l'orange, puis la touche sonne", "The ring drains, turns orange, then the key rings"),
+                 [("timer", ("En cours", "Running")), ("timer-end", ("Bientôt fini", "Almost done")), ("alarm@5", ("Terminé", "Finished"))]),
+    },
+    "counter": {
+        "tint": (62, 176, 138), "profile": ("Bureau", "Desk"),
+        "keys": [key("counter", "counter", "counter"), key("counter", "note", "note"), key("counter", "clipboard", "clipboard")],
+        "deck": ("Compteur, note rapide et presse-papiers", "Counter, quick note and clipboard"),
+        "settings": [("counter", {"step": 1, "value": 42}, None, ("Choisissez le pas et la valeur de départ", "Choose the step and the starting value")),
+                     ("note", {"text": ("Bonjour, je reviens vers vous demain", "Hello, I will get back to you tomorrow")}, None, ("Écrivez la note que la touche copiera", "Write the note the key will copy"))],
+        "film": (("Le nombre roule vers sa nouvelle valeur ; une coche confirme la copie", "The number rolls to its new value; a check mark confirms the copy"),
+                 [("counter@0", ("Avant", "Before")), ("counter@5", ("À l'appui", "On press")), ("counter", ("Après", "After")), ("note@9", ("Note copiée", "Note copied"))]),
+    },
+    "sysmonitor": {
+        "tint": (232, 150, 84), "profile": ("Bureau", "Desk"),
+        "keys": [key("sysmonitor", "cpu", "cpu"), key("sysmonitor", "ram", "ram"), key("sysmonitor", "gpu", "gpu"),
+                 key("sysmonitor", "temperature", "temperature")],
+        "deck": ("Processeur, mémoire, GPU et températures en direct (valeurs d'exemple)", "Live CPU, memory, GPU and temperatures (sample values)"),
+        "settings": [],
+        "film": (("La jauge glisse d'une mesure à l'autre et vire au rouge en forte charge", "The gauge glides between readings and turns red under heavy load"),
+                 [("gpu@0", ("Charge normale", "Normal load")), ("gpu@50", ("En hausse", "Rising")), ("gpu-hot", ("Forte charge", "Heavy load"))]),
+    },
+    "nowplaying": {
+        "tint": (164, 96, 220), "profile": ("Musique", "Music"),
+        "keys": [key("nowplaying", "previous", "previous"), key("nowplaying", "play", "nowplaying"), key("nowplaying", "next", "next")],
+        "deck": ("Pochette, titre et avancée du morceau sur une touche", "Cover, title and progress on a single key"),
+        "settings": [],
+        "film": (("L'égaliseur bouge avec la musique ; la pochette suivante arrive en fondu", "The equalizer moves with the music; the next cover fades in"),
+                 [("nowplaying", ("En lecture", "Playing")), ("nowplaying-paused", ("En pause", "Paused")), ("nowplaying-change@5", ("Morceau suivant", "Next track")), ("nowplaying-change", ("En lecture", "Playing"))]),
+    },
+    "oledsaver": {
+        "tint": (92, 116, 210), "profile": ("Cinéma", "Cinema"),
+        "keys": [key("oledsaver", "saver", "saver-off", {"monitors": SECOND}), key("oledsaver", "saver", "saver-on", {"monitors": SECOND, "look": "night"})],
+        "deck": ("Une touche pour masquer l'écran, une autre déjà plongée dans la nuit", "One key to cover the screen, another already deep into the night"),
+        "settings": [("saver", {"mode": "toggle", "look": "night", "monitors": SECOND}, lambda lang: [{"monitors": MONITORS}], ("Choisissez les écrans à masquer et l'ambiance", "Choose the screens to cover and the look"))],
+        "film": (("L'écran s'éteint comme un vieux téléviseur, puis la lune se lève", "The screen switches off like an old TV, then the moon rises"),
+                 [("saver-off", ("Au repos", "Idle")), ("saver-to-night@7", ("À l'appui", "On press")), ("saver-to-night@13", ("La lune se lève", "The moon rises")), ("saver-on", ("Écran masqué", "Screen covered"))]),
+        "screen": ("À l'écran : la fermeture, puis la nuit étoilée ou une heure discrète", "On screen: the closing effect, then a starry night or a quiet clock"),
+        "steps": (("Mode cinéma : lumières éteintes, puis écran noir", "Cinema mode: lights off, then a black screen"),
+                  [do("signalrgb", "lighting", {"mode": "off"}), wait(500), do("oledsaver", "saver", {"mode": "on"})]),
+    },
+    "rtssosd": {
+        "tint": (226, 112, 70), "profile": ("Jeu", "Gaming"),
+        "keys": [key("rtssosd", "osd", "osd-on", {"mode": "toggle"}, state=1), key("rtssosd", "osd", "osd-off", {"mode": "off"})],
+        "deck": ("La touche suit l'état réel de l'overlay", "The key follows the real overlay state"),
+        "settings": [("osd", {"mode": "toggle"}, lambda lang: [{"status": "ready"}], ("Basculer, afficher ou masquer", "Toggle, show or hide"))],
+        "film": (("La courbe se trace quand l'overlay s'affiche", "The curve draws itself when the overlay appears"),
+                 [("osd-off", ("Masqué", "Hidden")), ("osd-on@6", ("À l'appui", "On press")), ("osd-on", ("Affiché", "Shown"))]),
+        "steps": (("Prêt à jouer : overlay affiché et musique en pause", "Ready to play: overlay shown and music paused"),
+                  [do("rtssosd", "osd", {"mode": "on"}), wait(300), do("nowplaying", "play", {})]),
+    },
+    "signalrgb": {
+        "tint": (150, 92, 224), "profile": ("Jeu", "Gaming"),
+        "keys": [key("signalrgb", "lighting", "lights-on", {"mode": "on"}), key("signalrgb", "lighting", "lights-off", {"mode": "off"})],
+        "deck": ("Une touche pour allumer, une autre pour tout éteindre", "One key to turn everything on, another to turn it off"),
+        "settings": [("lighting", {"mode": "on"}, None, ("Choisissez ce que fait la touche", "Choose what the key does"))],
+        "film": (("La roue s'élance à l'allumage et perd ses couleurs à l'extinction", "The wheel spins up when turned on and loses its colors when turned off"),
+                 [("lights-off", ("Éteint", "Off")), ("lights-on@4", ("À l'appui", "On press")), ("lights-on", ("Allumé", "On"))]),
+        "steps": (("Bonne nuit : lumières et écran d'une seule touche", "Good night: lights and screen with a single key"),
+                  [do("signalrgb", "lighting", {"mode": "off"}), wait(500), do("oledsaver", "saver", NIGHT)]),
+    },
+    "homeassistant": {
+        "tint": (54, 168, 214), "profile": ("Maison", "Home"),
+        "keys": [key("homeassistant", "toggle", None, {"entity": "light.salon"}, state=1),
+                 key("homeassistant", "brightness", None, {"entity": "light.salon", "direction": "up"}, title="60 %"),
+                 key("homeassistant", "color_temp", None, {"entity": "light.salon", "direction": "up"}, title="4000 K"),
+                 key("homeassistant", "state", "state-sensor", {"entity": "sensor.temp"}),
+                 key("homeassistant", "scene", None, {"entity": "scene.cinema"})],
+        "deck": ("Lumières, scènes et capteurs de votre maison", "Lights, scenes and sensors for your home"),
+        "settings": [("toggle", {"entity": "light.salon", "refresh": 10}, home_assistant, ("Connectez votre serveur, puis choisissez l'appareil", "Connect your server, then choose the device"), 520),
+                     ("brightness", {"entity": "light.salon", "direction": "up", "step": 5}, home_assistant, ("Réglez le pas de luminosité", "Set the brightness step"), 520)],
+        "film": (("L'état arrive en direct de votre serveur, sans rafraîchir", "States arrive live from your server, with no refresh"),
+                 [("state-off", ("Éteinte", "Off")), ("state-on", ("Allumée", "On")), ("state-sensor", ("Capteur", "Sensor")), ("state-level", ("Niveau", "Level"))], "sans ordre"),
+        "steps": (("Soirée film : scène Cinéma, puis écran masqué", "Movie night: Cinema scene, then a covered screen"),
+                  [do("homeassistant", "scene", {"entity": "scene.cinema"}), wait(500), do("oledsaver", "saver", {"mode": "on"})]),
+    },
+    "googleassistant": {
+        "tint": (66, 133, 244), "profile": ("Maison", "Home"),
+        "keys": [key("googleassistant", "command", "assistant", {"phrase": ("Allume le salon", "Turn on the lounge")}),
+                 key("googleassistant", "command", "assistant-music", {"phrase": ("Mets du jazz", "Play some jazz")}),
+                 key("googleassistant", "command", "assistant-heat", {"phrase": ("Chauffe à 20 degrés", "Heat to 20 degrees")})],
+        "deck": ("Chaque touche envoie sa propre phrase", "Each key sends its own phrase"),
+        "settings": [("command", {"phrase": ("Allume le salon", "Turn on the lounge"), "language": ("fr-FR", "en-US")}, lambda lang: [{"type": "status", "connected": True}], ("Écrivez la phrase, puis testez-la", "Write the phrase, then test it"), 560)],
+        "film": (("Les points dansent pendant l'envoi, puis une coche apparaît", "The dots dance while sending, then a check mark appears"),
+                 [("assistant", ("Au repos", "Idle")), ("assistant-send@11", ("Envoi", "Sending")), ("assistant-send@42", ("Envoyée", "Sent"))]),
+        "steps": (("Une phrase suivie d'une autre action", "A phrase followed by another action"),
+                  [do("googleassistant", "command", {"phrase": ("Éteins le salon", "Turn off the lounge"), "language": ("fr-FR", "en-US")}), wait(1000), do("oledsaver", "saver", {"mode": "on"})]),
+    },
+    "googlehome": {
+        "tint": (240, 178, 66), "profile": ("Maison", "Home"),
+        "keys": [key("googlehome", "control", "house-on", {"home": "h", "scope": "room", "target": "r", "mode": "toggle"}, state=1),
+                 key("googlehome", "control", "house-off", {"home": "h", "scope": "room", "target": "c", "mode": "toggle"})],
+        "deck": ("La fenêtre s'éclaire quand la lumière est allumée", "The window glows when the light is on"),
+        "settings": [("control", {"home": "h", "scope": "room", "target": "r", "mode": "toggle"}, google_home, ("Choisissez une pièce, un appareil ou un groupe", "Choose a room, a device or a group"), 480)],
+        "film": (("De l'appui à la confirmation : la maison suit la lumière", "From press to confirmation: the house follows the light"),
+                 [("house-off", ("Éteinte", "Off")), ("house-busy", ("Commande en cours", "Command in progress")), ("house-on@8", ("Confirmée", "Confirmed")), ("house-on", ("Allumée", "On"))]),
+        "steps": (("Extinction de la pièce, puis de l'écran", "Turn off the room, then the screen"),
+                  [do("googlehome", "control", {"home": "h", "scope": "room", "target": "r", "mode": "off"}), wait(500), do("oledsaver", "saver", {"mode": "on"})]),
+    },
+    "wallpaperengine": {
+        "tint": (120, 108, 224), "profile": ("Ambiance", "Mood"),
+        "keys": [key("wallpaperengine", a, "wallpaper" + (f"-{f}" if f else "")) for a, f in
+                 [("wallpaper", ""), ("playlist", "playlist"), ("next", "next"), ("pause", "pause"), ("stopplay", "stop"),
+                  ("mute", "mute"), ("unmute", "unmute"), ("profile", "profile"), ("play", "play")]],
+        "deck": ("Fonds, playlists, pause et son : tout Wallpaper Engine sous la main", "Wallpapers, playlists, pause and sound: all of Wallpaper Engine at hand"),
+        "settings": [("wallpaper", {"file": r"C:\Fonds\aurore\project.json", "target": "monitor", "monitor": 0}, None, ("Un fond précis, sur l'écran de votre choix", "A specific wallpaper, on the screen you choose"), 260),
+                     ("playlist", {"playlist": ("Soirée", "Evening")}, None, ("Lancez une playlist enregistrée", "Start a saved playlist"), 260)],
+        "film": (("L'icône bouge à l'appui, puis montre ce que fera le prochain", "The icon moves on press, then shows what the next one will do"),
+                 [("wallpaper-pause", ("Au repos", "Idle")), ("wallpaper-pause@7", ("À l'appui", "On press")), ("wallpaper-play", ("Prêt à reprendre", "Ready to resume"))]),
+        "steps": (("Avant de jouer : fond arrêté et overlay affiché", "Before playing: wallpaper stopped and overlay shown"),
+                  [do("wallpaperengine", "stop", {}), wait(300), do("rtssosd", "osd", {"mode": "on"})]),
+    },
+    "pcactivity": {
+        "tint": (52, 190, 120), "profile": ("Bureau", "Desk"),
+        "keys": [key("pcactivity", "refresh", "activity")],
+        "deck": ("La touche dit ce que fait le PC", "The key says what the PC is doing"),
+        "settings": [],
+        "film": (("Une onde passe à chaque changement d'activité", "A pulse runs at every change of activity"),
+                 [("activity", ("Clavier ou souris utilisés", "Keyboard or mouse in use")), ("activity-game", ("Jeu en plein écran", "Fullscreen game")), ("activity-away", ("Personne depuis 2 minutes", "Nobody for 2 minutes"))]),
+    },
+    "weather": {
+        "tint": (92, 160, 232), "profile": ("Bureau", "Desk"),
+        "keys": [key("weather", "current", "weather-sun", CITY), key("weather", "forecast", "weather-forecast", {**CITY, "forecastDay": "tomorrow"}),
+                 key("weather", "current", "weather-partly", {**CITY, "city": "Lyon"}), key("weather", "current", "weather-snow", {**CITY, "city": "Grenoble"}),
+                 key("weather", "current", "weather-storm", {**CITY, "city": "Toulouse"})],
+        "deck": ("La météo de vos villes et la prévision de demain (exemples)", "The weather in your cities and tomorrow's forecast (samples)"),
+        "settings": [("current", CITY, None, ("Votre ville suffit : ni compte, ni clé", "Your city is enough: no account, no key")),
+                     ("forecast", {**CITY, "forecastDay": "tomorrow"}, None, ("Prévision pour aujourd'hui ou demain", "Forecast for today or tomorrow"))],
+        "film": (("Des ciels vivants : pluie, neige, brouillard, éclairs, étoiles", "Living skies: rain, snow, fog, lightning, stars"),
+                 [("weather-rain@6", ("Pluie", "Rain")), ("weather-snow@20", ("Neige", "Snow")), ("weather-fog@10", ("Brouillard", "Fog")), ("weather-storm@3", ("Orage", "Storm")), ("weather-night@12", ("Nuit claire", "Clear night"))], "sans ordre"),
+    },
+}
