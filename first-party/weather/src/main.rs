@@ -3,15 +3,13 @@ mod render;
 mod wmo;
 
 use api::{
-    build_http_client, clamp_refresh_minutes, fetch_forecast, fetch_geocode, DailyForecast,
-    ForecastDay, GeoResult, TempUnit, WeatherData,
+    build_http_client, clamp_refresh_minutes, fetch_forecast, fetch_geocode, ForecastDay,
+    GeoResult, TempUnit, WeatherData,
 };
 use novydeck_sdk::{Client, Event, Plugin};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    path::Path,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::{Duration, Instant},
@@ -129,10 +127,33 @@ fn detect_host_language(args: impl IntoIterator<Item = String>) -> String {
     "en".to_string()
 }
 
+/// La scène s'anime par moments : le ciel vit, l'ordinateur se repose.
+const SCENE: Duration = Duration::from_secs(6);
+const PAUSE: Duration = Duration::from_secs(18);
+
 struct KeyState {
     action: String,
     settings: KeySettings,
+    /// Début de l'animation en cours, puis de la pause qui la suit.
+    scene: Instant,
+    dirty: bool,
 }
+impl KeyState {
+    fn new(action: String, settings: KeySettings) -> Self {
+        Self {
+            action,
+            settings,
+            scene: Instant::now(),
+            dirty: true,
+        }
+    }
+    fn restart(&mut self) {
+        self.scene = Instant::now();
+        self.dirty = true;
+    }
+}
+/// Après un échec, un nouvel essai suit bientôt, sans attendre toute la période.
+const RETRY: Duration = Duration::from_secs(60);
 
 struct CacheEntry {
     data: Option<WeatherData>,
@@ -251,50 +272,42 @@ impl WeatherPlugin {
     fn needs_refresh(&self, key: &LocationKey, interval: Duration) -> bool {
         match self.cache.get(key) {
             None => true,
+            Some(entry) if entry.failed => entry.fetched_at.elapsed() >= RETRY.min(interval),
             Some(entry) => entry.fetched_at.elapsed() >= interval,
         }
     }
 
-    fn draw_context(&self, context: &str, sdk: &mut Client) -> Result<(), String> {
-        let Some(state) = self.keys.get(context) else {
-            return Ok(());
+    /// Ciel, valeur et légende d'une touche.
+    fn view(&self, state: &KeyState) -> render::View {
+        let settings = &state.settings;
+        let Some(location) = &settings.location else {
+            return render::to_set_up(&settings.language);
         };
-        let png = match &state.settings.location {
-            None => render::render_offline()?,
-            Some(loc) => match self.cache.get(loc) {
-                Some(entry) if !entry.failed => {
-                    if let Some(data) = &entry.data {
-                        if state.action == FORECAST_ACTION {
-                            let day_data = match state.settings.forecast_day {
-                                ForecastDay::Today => &data.today,
-                                ForecastDay::Tomorrow => {
-                                    data.tomorrow.as_ref().unwrap_or(&data.today)
-                                }
-                            };
-                            render::render_forecast(
-                                day_data,
-                                state.settings.unit,
-                                state.settings.forecast_day,
-                                &state.settings.language,
-                            )?
-                        } else {
-                            let city_label = if state.settings.show_city {
-                                data.resolved_name
-                                    .as_deref()
-                                    .or(state.settings.city_display.as_deref())
-                            } else {
-                                None
-                            };
-                            render::render_current(data, state.settings.unit, city_label)?
-                        }
-                    } else {
-                        render::render_offline()?
-                    }
-                }
-                _ => render::render_offline()?,
-            },
+        let Some(entry) = self.cache.get(location) else {
+            return render::loading(&settings.language);
         };
-        sdk.image(context, &png)
+        // Une coupure du réseau garde la dernière météo connue.
+        let Some(data) = &entry.data else {
+            return render::offline(&settings.language);
+        };
+        if state.action == FORECAST_ACTION {
+            let day = match settings.forecast_day {
+                ForecastDay::Today => &data.today,
+                ForecastDay::Tomorrow => data.tomorrow.as_ref().unwrap_or(&data.today),
+            };
+            return render::forecast(
+                day,
+                settings.unit,
+                settings.forecast_day,
+                &settings.language,
+            );
+        }
+        let city = data
+            .resolved_name
+            .as_deref()
+            .or(settings.city_display.as_deref())
+            .filter(|_| settings.show_city);
+        render::current(data, settings.unit, city)
     }
 
     fn ensure_location_fresh(&mut self, context: &str, force: bool) {
@@ -313,7 +326,7 @@ impl WeatherPlugin {
 }
 
 impl Plugin for WeatherPlugin {
-    fn event(&mut self, event: Event, sdk: &mut Client) -> Result<(), String> {
+    fn event(&mut self, event: Event, _sdk: &mut Client) -> Result<(), String> {
         let ctx = event.context.clone();
         match event.name.as_str() {
             "willAppear" => {
@@ -323,8 +336,8 @@ impl Plugin for WeatherPlugin {
                     event.action.clone()
                 };
                 let settings = KeySettings::parse(event.settings(), &self.host_lang);
-                self.keys.insert(ctx.clone(), KeyState { action, settings });
-                self.draw_context(&ctx, sdk)?;
+                self.keys
+                    .insert(ctx.clone(), KeyState::new(action, settings));
                 self.ensure_location_fresh(&ctx, false);
             }
             "willDisappear" => {
@@ -333,11 +346,14 @@ impl Plugin for WeatherPlugin {
             "didReceiveSettings" => {
                 if let Some(state) = self.keys.get_mut(&ctx) {
                     state.settings = KeySettings::parse(event.settings(), &self.host_lang);
+                    state.restart();
                 }
-                self.draw_context(&ctx, sdk)?;
                 self.ensure_location_fresh(&ctx, false);
             }
             "keyUp" => {
+                if let Some(state) = self.keys.get_mut(&ctx) {
+                    state.restart();
+                }
                 self.ensure_location_fresh(&ctx, true);
             }
             _ => {}
@@ -372,14 +388,13 @@ impl Plugin for WeatherPlugin {
                         let _ = sdk.log(&format!("weather: {single_line}"));
                         self.last_error_logged.insert(resp.key.clone(), single_line);
                     }
-                    self.cache.insert(
-                        resp.key.clone(),
-                        CacheEntry {
-                            data: None,
-                            fetched_at: Instant::now(),
-                            failed: true,
-                        },
-                    );
+                    let entry = self.cache.entry(resp.key.clone()).or_insert(CacheEntry {
+                        data: None,
+                        fetched_at: Instant::now(),
+                        failed: true,
+                    });
+                    entry.fetched_at = Instant::now();
+                    entry.failed = true;
                 }
             }
             updated_locations.push(resp.key);
@@ -390,20 +405,11 @@ impl Plugin for WeatherPlugin {
             return Ok(());
         }
 
-        if !updated_locations.is_empty() {
-            let contexts: Vec<String> = self
-                .keys
-                .iter()
-                .filter(|(_, s)| {
-                    s.settings
-                        .location
-                        .as_ref()
-                        .is_some_and(|loc| updated_locations.contains(loc))
-                })
-                .map(|(ctx, _)| ctx.clone())
-                .collect();
-            for ctx in contexts {
-                self.draw_context(&ctx, sdk)?;
+        for state in self.keys.values_mut() {
+            if let Some(location) = &state.settings.location {
+                if updated_locations.contains(location) {
+                    state.restart();
+                }
             }
         }
 
@@ -437,82 +443,34 @@ impl Plugin for WeatherPlugin {
 
         Ok(())
     }
-}
 
-fn render_samples(out_dir: &Path) -> Result<(), String> {
-    fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let sunny = WeatherData {
-        temp_c: 23.0,
-        weather_code: 0,
-        is_day: true,
-        today: DailyForecast {
-            weather_code: 0,
-            temp_min_c: 14.0,
-            temp_max_c: 24.0,
-        },
-        tomorrow: Some(DailyForecast {
-            weather_code: 61,
-            temp_min_c: 11.0,
-            temp_max_c: 18.0,
-        }),
-        resolved_name: Some("Paris".into()),
-    };
-    let rainy = WeatherData {
-        temp_c: 12.0,
-        weather_code: 61,
-        is_day: true,
-        ..sunny.clone()
-    };
-    let storm = WeatherData {
-        temp_c: 16.0,
-        weather_code: 95,
-        is_day: true,
-        ..sunny.clone()
-    };
-    let files = [
-        (
-            "weather-current-sunny.png",
-            render::render_current(&sunny, TempUnit::Celsius, Some("Paris"))?,
-        ),
-        (
-            "weather-current-rain.png",
-            render::render_current(&rainy, TempUnit::Celsius, None)?,
-        ),
-        (
-            "weather-current-storm.png",
-            render::render_current(&storm, TempUnit::Fahrenheit, Some("Lyon"))?,
-        ),
-        (
-            "weather-forecast-today.png",
-            render::render_forecast(&sunny.today, TempUnit::Celsius, ForecastDay::Today, "fr")?,
-        ),
-        (
-            "weather-forecast-tomorrow.png",
-            render::render_forecast(
-                sunny.tomorrow.as_ref().unwrap(),
-                TempUnit::Celsius,
-                ForecastDay::Tomorrow,
-                "fr",
-            )?,
-        ),
-        ("weather-offline.png", render::render_offline()?),
-    ];
-    for (name, bytes) in files {
-        fs::write(out_dir.join(name), bytes).map_err(|e| e.to_string())?;
+    fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
+        let motion = novydeck_sdk::face::motion();
+        let mut playing = false;
+        let mut images = Vec::new();
+        for (ctx, state) in &self.keys {
+            let t = state.scene.elapsed();
+            let moving = motion && t < SCENE;
+            playing |= moving;
+            if moving || state.dirty {
+                images.push((ctx.clone(), self.view(state).draw(t.as_secs_f32())?));
+            }
+        }
+        for state in self.keys.values_mut() {
+            state.dirty = false;
+            if motion && state.scene.elapsed() >= SCENE + PAUSE {
+                state.scene = Instant::now();
+            }
+        }
+        for (ctx, png) in images {
+            sdk.image(&ctx, &png)?;
+        }
+        Ok(playing)
     }
-    Ok(())
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("--render-samples") {
-        let dir = args.get(1).map(String::as_str).unwrap_or("previews");
-        if let Err(e) = render_samples(Path::new(dir)) {
-            eprintln!("weather: {e}");
-            std::process::exit(1);
-        }
-        return;
-    }
     let host_lang = detect_host_language(args);
     if let Err(e) = novydeck_sdk::run(WeatherPlugin::new(host_lang)) {
         eprintln!("weather: {e}");

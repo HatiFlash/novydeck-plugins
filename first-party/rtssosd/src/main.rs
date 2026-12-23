@@ -1,7 +1,7 @@
 //! RivaTuner OSD: show/hide the RTSS overlay through the documented-by-export `RTSSHooks64.dll`
 //! (`GetFlags` / `SetFlags`), without simulated keystrokes. No RTSS code is bundled or redistributed.
-use std::{collections::HashMap, path::{Path, PathBuf}};
-use novydeck_sdk::{Client, Event, Plugin, StateSource};
+use std::{collections::HashMap, path::{Path, PathBuf}, time::{Duration, Instant}};
+use novydeck_sdk::{face, faces, Client, Event, Plugin, StateSource};
 use serde_json::{json, Value};
 
 const DLL_NAME: &str = "RTSSHooks64.dll";
@@ -10,8 +10,6 @@ const OSD_VISIBLE: u32 = 1;
 const ACTION: &str = "com.novydeck.rtssosd.osd";
 /// tick() runs every ~200 ms; poll the real state about once per second.
 const POLL_EVERY: u32 = 5;
-const IMAGE_ON: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.rtssosd.sdPlugin/images/osd-on@2x.png"));
-const IMAGE_OFF: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../plugins/com.novydeck.rtssosd.sdPlugin/images/osd-off@2x.png"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode { On, Off, Toggle }
@@ -116,8 +114,12 @@ mod rtss {
     pub fn load(_: &PathBuf) -> Option<Hooks> { None }
 }
 
+/// Durée du tracé de la courbe.
+const DRAW: Duration = Duration::from_millis(700);
+/// État affiché par une touche, et depuis quand il s'installe.
+struct Shown { state: Option<bool>, since: Option<Instant>, dirty: bool }
 #[derive(Default)]
-struct Osd { contexts: HashMap<String, Value>, hooks: Option<rtss::Hooks>, shown: HashMap<String, Option<bool>>, ticks: u32 }
+struct Osd { contexts: HashMap<String, Value>, hooks: Option<rtss::Hooks>, shown: HashMap<String, Shown>, ticks: u32 }
 impl Osd {
     /// Loaded on demand, handle kept.
     fn hooks(&mut self) -> Option<&rtss::Hooks> {
@@ -139,16 +141,14 @@ impl Osd {
     /// Draws the key and reports the measured state, only when it differs from what is displayed.
     fn display(&mut self, ctx: &str, sdk: &mut Client, force: bool) -> Result<(), String> {
         let now = self.visible();
-        if !force && self.shown.get(ctx) == Some(&now) { return Ok(()); }
-        // Report the same measured state as the manifest's OFF=0 / ON=1 images.
-        // Send the dynamic image last so a host repaint triggered by setState cannot
-        // replace it with a stale/default image for a single-state action.
+        let before = self.shown.get(ctx).map(|s| s.state);
+        if !force && before == Some(now) { return Ok(()); }
         match now { Some(on) => sdk.state(ctx, on, StateSource::Confirmed)?, None => sdk.state_unknown(ctx)? }
-        match now {
-            Some(on) => sdk.image(ctx, if on { IMAGE_ON } else { IMAGE_OFF })?,
-            None => sdk.image(ctx, &novydeck_sdk::render(&[osd_label(now)], None)?)?,
-        }
-        self.shown.insert(ctx.to_string(), now);
+        // La courbe ne se redessine que si l'état a changé sous les yeux de l'utilisateur.
+        let changed = matches!(before, Some(Some(_))) && before != Some(now) && now.is_some() && face::motion();
+        let since = if changed { Some(Instant::now()) } else { self.shown.get(ctx).and_then(|s| s.since) };
+        // L'image part après l'état : une image fixe de l'hôte ne peut plus la remplacer.
+        self.shown.insert(ctx.to_string(), Shown { state: now, since, dirty: true });
         Ok(())
     }
 }
@@ -165,7 +165,7 @@ impl Plugin for Osd {
                 let settings = self.contexts.get(&ctx).cloned().unwrap_or(Value::Null);
                 let result = mode_checked(&settings).map_err(|_| Failure::Invalid).and_then(|m| self.apply(m));
                 match result {
-                    Ok(_) => { sdk.ok(&ctx)?; sdk.inspector(&ctx, json!({"status": "ok"}))?; }
+                    Ok(_) => { sdk.result(&ctx, true)?; sdk.inspector(&ctx, json!({"status": "ok"}))?; }
                     Err(f) => { sdk.alert(&ctx)?; sdk.inspector(&ctx, json!({"status": f.code()}))?; }
                 }
                 self.display(&ctx, sdk, true)?;
@@ -180,6 +180,17 @@ impl Plugin for Osd {
         let ctxs: Vec<String> = self.contexts.keys().cloned().collect();
         for ctx in ctxs { self.display(&ctx, sdk, false)?; }
         Ok(())
+    }
+    fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
+        let mut playing = false;
+        for (ctx, shown) in &mut self.shown {
+            let t = shown.since.map_or(1.0, |at| at.elapsed().as_secs_f32() / DRAW.as_secs_f32());
+            if t >= 1.0 && shown.since.take().is_none() && !shown.dirty { continue; }
+            shown.dirty = false;
+            playing |= t < 1.0;
+            sdk.image(ctx, &faces::osd(shown.state, osd_label(shown.state), t.min(1.0)).png()?)?;
+        }
+        Ok(playing)
     }
 }
 fn main() { if let Err(e) = novydeck_sdk::run(Osd::default()) { eprintln!("rtssosd: {e}"); std::process::exit(1) } }
@@ -224,7 +235,7 @@ mod tests {
         let manifest: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/com.novydeck.rtssosd.sdPlugin/manifest.json"))).unwrap();
         let states = manifest["Actions"][0]["States"].as_array().unwrap();
         assert_eq!(states.len(), 2);
-        assert_eq!(manifest["Version"], "1.0.2");
+        assert_eq!(manifest["Version"], "1.1.0");
         // Initial OFF -> press to ON -> re-probe still ON -> press to OFF -> re-probe still OFF.
         for (flags, index, label, asset) in [
             (0, 0, "OSD OFF", "images/osd-off"),
@@ -246,5 +257,5 @@ mod tests {
         }
     }
     #[test] fn failure_codes_are_distinct() { assert_ne!(Failure::NotFound.code(), Failure::NotRunning.code()); assert_ne!(Failure::Invalid.code(), Failure::NotRunning.code()); }
-    #[test] fn images_render() { for l in ["OSD ON", "OSD OFF", "OSD ?"] { assert!(novydeck_sdk::render(&[l], None).unwrap().len() > 100); } }
+    #[test] fn images_render() { for state in [Some(true), Some(false), None] { assert!(faces::osd(state, osd_label(state), 1.0).png().unwrap().len() > 100); } }
 }

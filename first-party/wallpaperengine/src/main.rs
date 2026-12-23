@@ -1,5 +1,5 @@
 use std::{collections::HashMap, path::{Path,PathBuf},process::Command};
-use novydeck_sdk::{Client,Event,Plugin,StateSource};
+use novydeck_sdk::{commands::Commands,face::Motion,faces::{glyphs,tints},Client,Event,Plugin,StateSource};
 use serde_json::{json,Value};
 const PREFIX:&str="com.novydeck.wallpaperengine.";
 fn executable(settings:&Value)->Result<PathBuf,String> {
@@ -47,8 +47,18 @@ fn run(action:&str,s:&Value)->Result<(),String> {
 }
 // Local command state only: external changes in Wallpaper Engine are not observable here.
 #[derive(Clone,Copy,Default,PartialEq,Eq,Debug)] enum Playback {#[default] Unknown,Playing,Paused,Stopped}
-#[derive(Default)] struct Wallpaper{states:HashMap<String,Value>,actions:HashMap<String,String>,playback:Playback}
+struct Wallpaper{states:HashMap<String,Value>,actions:HashMap<String,String>,playback:Playback,keys:Commands}
+impl Default for Wallpaper{fn default()->Self{Self{states:HashMap::new(),actions:HashMap::new(),playback:Playback::default(),keys:Commands::new(tints::WALLPAPER)}}}
+/// Icône et mouvement d'une commande : l'icône montre toujours ce que fera le prochain appui.
+fn art(command:&str)->(&'static [u8],Motion){match command{
+    "playlist"=>(glyphs::MUSIC,Motion::Pop),"next"=>(glyphs::NEXT,Motion::Right),"profile"=>(glyphs::USER,Motion::Pop),
+    "pause"=>(glyphs::PAUSE,Motion::Pop),"play"=>(glyphs::PLAY,Motion::Pop),"stop"=>(glyphs::STOP,Motion::Pop),
+    "mute"=>(glyphs::MUTE,Motion::Swing),"unmute"=>(glyphs::UNMUTE,Motion::Swing),_=>(glyphs::PICTURE,Motion::Pop),
+}}
 impl Wallpaper {
+    fn redraw(&mut self){
+        for ctx in self.actions.keys(){let (glyph,motion)=art(self.command_for(ctx));self.keys.show(ctx,glyph,motion);}
+    }
     fn appearance_state(&self,ctx:&str)->Value {
         let state=match self.actions.get(ctx).map(String::as_str) {
             Some("stopplay") => match self.playback {Playback::Unknown=>None,Playback::Stopped=>Some(false),_=>Some(true)},
@@ -97,21 +107,23 @@ impl Plugin for Wallpaper {
                 else if self.actions.get(&ctx).is_some_and(|a|a=="stopplay") {self.refresh_stopplay_titles(sdk)?;}
                 else {sdk.title(&ctx,"Wallpaper")?;}
                 if self.actions.get(&ctx).is_some_and(|a|matches!(a.as_str(),"pause"|"play"|"stopplay")) {sdk.send(self.appearance_state(&ctx))?;}
+                self.redraw();
             },
-            "willDisappear"=>{self.states.remove(&ctx);self.actions.remove(&ctx);},
+            "willDisappear"=>{self.states.remove(&ctx);self.actions.remove(&ctx);self.keys.hide(&ctx);},
             "didReceiveSettings"=>{self.states.insert(ctx.clone(),e.settings().clone());},
             "keyDown" if e.action.starts_with(PREFIX)=>{
                 self.actions.insert(ctx.clone(),e.action.strip_prefix(PREFIX).unwrap_or("").into());
                 let action=self.command_for(&ctx).to_owned();
                 let settings=self.states.get(&ctx).cloned().unwrap_or(Value::Null);
                 match run(&action,&settings){
-                    Ok(())=>{for message in self.command_messages(&ctx,true){sdk.send(message)?;}self.refresh_pause_titles(sdk)?;self.refresh_stopplay_titles(sdk)?;sdk.ok(&ctx)?;},
-                    Err(message)=>{sdk.inspector(&ctx,json!({"type":"message","message":message}))?;sdk.alert(&ctx)?;}
+                    Ok(())=>{for message in self.command_messages(&ctx,true){sdk.send(message)?;}self.refresh_pause_titles(sdk)?;self.refresh_stopplay_titles(sdk)?;self.redraw();self.keys.result(&ctx,true,sdk)?;},
+                    Err(message)=>{sdk.inspector(&ctx,json!({"type":"message","message":message}))?;self.keys.result(&ctx,false,sdk)?;}
                 }
             },_=>(),
         }Ok(())
     }
     fn tick(&mut self,_:&mut Client)->Result<(),String>{Ok(())}
+    fn frame(&mut self,sdk:&mut Client)->Result<bool,String>{self.keys.frame(sdk)}
 }
 fn main(){if let Err(e)=novydeck_sdk::run(Wallpaper::default()){eprintln!("wallpaperengine: {e}");std::process::exit(1);}}
 #[cfg(test)] mod tests{use super::*;

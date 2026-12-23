@@ -1,6 +1,7 @@
 use std::{collections::HashMap, fs, io::{Read, Write}, net::TcpListener, path::PathBuf, sync::mpsc::{self, Receiver, Sender}, thread, time::{Duration, Instant}};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use novydeck_sdk::{Client, Event, Plugin};
+use novydeck_sdk::faces::{self, Voice};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -194,24 +195,46 @@ fn parse_client(raw: &str) -> Result<Secret, String> {
     Ok(Secret { client_id: id.into(), client_secret: secret.into(), refresh_token: String::new() })
 }
 enum ResultEvent { Authorized(String, u64, Result<Secret, String>), Tested(String, Result<(), String>) }
+/// Durée de la réponse affichée : les points se rejoignent, le verdict apparaît, puis ils reviennent.
+const ANSWER: f32 = 1.3;
 #[derive(Default)] struct Google {
+    faces: HashMap<String, Face>,
     states: HashMap<String, Value>,
     tx: Option<Sender<ResultEvent>>, rx: Option<Receiver<ResultEvent>>,
     pending: bool, generation: u64,
 }
+struct Face { sending: Option<Instant>, answered: Option<(Instant, bool)>, dirty: bool }
+impl Face {
+    fn rest() -> Self { Self { sending: None, answered: None, dirty: true } }
+    fn voice(&self) -> Voice {
+        match (self.sending, self.answered) {
+            (Some(at), _) => Voice::Sending(at.elapsed().as_secs_f32()),
+            (None, Some((at, ok))) => Voice::Done(at.elapsed().as_secs_f32() / ANSWER, ok),
+            _ => Voice::Rest,
+        }
+    }
+}
 impl Google {
+    /// Fin d'une commande : l'hôte est prévenu et la touche montre le résultat.
+    fn finish(&mut self, ctx: &str, ok: bool, sdk: &mut Client) -> Result<(), String> {
+        if let Some(face) = self.faces.get_mut(ctx) {
+            *face = Face { answered: sdk.own_effects().then(|| (Instant::now(), ok)), ..Face::rest() };
+        }
+        sdk.result(ctx, ok)
+    }
     fn send_status(&self, ctx: &str, sdk: &mut Client) -> Result<(), String> {
         let connected = load().ok().flatten().is_some_and(|s| !s.refresh_token.is_empty());
         sdk.inspector(ctx, json!({"type":"status","connected":connected,"pending":self.pending}))
     }
-    fn show_error(ctx: &str, message: &str, sdk: &mut Client) -> Result<(), String> {
-        sdk.title(ctx, message)?; sdk.alert(ctx)
+    fn show_error(&mut self, ctx: &str, message: &str, sdk: &mut Client) -> Result<(), String> {
+        sdk.title(ctx, message)?; self.finish(ctx, false, sdk)
     }
-    fn test(&self, ctx: String, sdk: &mut Client) -> Result<(), String> {
+    fn test(&mut self, ctx: String, sdk: &mut Client) -> Result<(), String> {
         let Some(value) = self.states.get(&ctx) else { return Ok(()); };
-        let (phrase, language) = match settings(value) { Ok(s) => s, Err(e) => return Self::show_error(&ctx, &e, sdk) };
+        let (phrase, language) = match settings(value) { Ok(s) => s, Err(e) => return self.show_error(&ctx, &e, sdk) };
         let tx = self.tx.as_ref().ok_or("Canal indisponible")?.clone();
         sdk.title(&ctx, "Envoi…")?;
+        self.faces.insert(ctx.clone(), Face { sending: Some(Instant::now()), ..Face::rest() });
         thread::spawn(move || { let _ = tx.send(ResultEvent::Tested(ctx, assist(phrase, language))); });
         Ok(())
     }
@@ -221,9 +244,9 @@ impl Plugin for Google {
         let ctx = event.context.clone();
         let outcome = (|| -> Result<(), String> {
         match event.name.as_str() {
-            "willAppear" => { self.states.insert(ctx.clone(), event.settings().clone()); sdk.title(&ctx, "Google")?; }
-            "willDisappear" => { self.states.remove(&ctx); }
-            "didReceiveSettings" => { self.states.insert(ctx.clone(), event.settings().clone()); }
+            "willAppear" => { self.states.insert(ctx.clone(), event.settings().clone()); self.faces.insert(ctx.clone(), Face::rest()); sdk.title(&ctx, "Google")?; }
+            "willDisappear" => { self.states.remove(&ctx); self.faces.remove(&ctx); }
+            "didReceiveSettings" => { self.states.insert(ctx.clone(), event.settings().clone()); if let Some(face) = self.faces.get_mut(&ctx) { face.dirty = true; } }
             "propertyInspectorDidAppear" => { self.send_status(&ctx, sdk)?; }
             "keyDown" if event.action == ACTION => { self.test(ctx.clone(), sdk)?; }
             "sendToPlugin" => match event.payload["type"].as_str().unwrap_or("") {
@@ -270,7 +293,7 @@ impl Plugin for Google {
         })();
         if let Err(message) = outcome {
             let _ = sdk.inspector(&ctx, json!({"type":"message","message":message}));
-            Self::show_error(&ctx, &message, sdk)?;
+            self.show_error(&ctx, &message, sdk)?;
         }
         Ok(())
     }
@@ -287,12 +310,26 @@ impl Plugin for Google {
                     self.send_status(&ctx, sdk)?;
                 }
                 ResultEvent::Tested(ctx, result) => match result {
-                    Ok(()) => { sdk.title(&ctx, "Envoyé")?; sdk.ok(&ctx)?; },
-                    Err(e) => Self::show_error(&ctx, &e, sdk)?,
+                    Ok(()) => { sdk.title(&ctx, "Google")?; self.finish(&ctx, true, sdk)?; },
+                    Err(e) => self.show_error(&ctx, &e, sdk)?,
                 }
             }
         }
         Ok(())
+    }
+    fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
+        let motion = novydeck_sdk::face::motion();
+        let mut playing = false;
+        for (ctx, face) in &mut self.faces {
+            if face.answered.is_some_and(|(at, _)| at.elapsed().as_secs_f32() >= ANSWER) { *face = Face::rest(); }
+            let moving = motion && (face.sending.is_some() || face.answered.is_some());
+            playing |= moving;
+            if !(moving || std::mem::take(&mut face.dirty)) { continue; }
+            let phrase = self.states.get(ctx).and_then(|s| s["phrase"].as_str()).unwrap_or("").trim();
+            let phrase = if phrase.is_empty() { novydeck_sdk::tr("À régler", "Set up") } else { phrase };
+            sdk.image(ctx, &faces::assistant(phrase, face.voice()).png()?)?;
+        }
+        Ok(playing)
     }
 }
 fn main() {

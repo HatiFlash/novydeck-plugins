@@ -1,8 +1,9 @@
 //! Adapted from piekstra/google-home-cli (MIT), commit 1370939af0bd3c1b85bd68701832833a8b7a045e:
 //! gpsoauth exchange/auth forms, Foyer JSON gateway, GetHomeGraph and UpdateTraits layouts.
 //! Restricted to listed Foyer RPCs; no user-supplied URL, method or shell command.
-use std::{collections::{HashMap, HashSet}, fs, path::PathBuf, sync::{atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, Sender}}, thread, time::Duration};
+use std::{collections::{HashMap, HashSet}, fs, path::PathBuf, sync::{atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, Sender}}, thread, time::{Duration,Instant}};
 use novydeck_sdk::{Client, Event, Plugin, StateSource};
+use novydeck_sdk::{face,faces};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -215,19 +216,40 @@ impl<'a> BusyGuard<'a> {
 }
 impl Drop for BusyGuard<'_> { fn drop(&mut self) { self.0.store(false,Ordering::Release); } }
 enum Outcome { Connect(String,Result<(),String>), List(String,Result<Value,String>), Execute(String,Result<Option<bool>,String>) }
-#[derive(Default)] struct Home { settings: HashMap<String,Value>, tx: Option<Sender<Outcome>>, rx: Option<Receiver<Outcome>> }
+/// La maison d'une touche : lumière connue, commande en route, réponse en cours d'animation.
+#[derive(Default)] struct House { lit: Option<bool>, before: Option<bool>, waiting: Option<Instant>, answered: Option<(Instant,bool)>, dirty: bool }
+const ANSWER: f32 = 0.9;
+impl House {
+    fn draw(&self) -> face::Face {
+        let light = |on: Option<bool>| on.map(|on| if on {1.0} else {0.0});
+        if let Some(at) = self.waiting { return faces::house_busy(light(self.lit), at.elapsed().as_secs_f32()); }
+        let Some((at,ok)) = self.answered else { return faces::house(light(self.lit),None) };
+        let t = at.elapsed().as_secs_f32()/ANSWER;
+        // La lumière monte ou s'éteint depuis l'état précédent.
+        let lit = light(self.lit).map(|to| { let from=light(self.before).unwrap_or(1.0-to); from+(to-from)*face::ease_in_out(t*2.0) });
+        faces::house(lit,Some((t.min(1.0),Some(ok))))
+    }
+}
+#[derive(Default)] struct Home { houses: HashMap<String,House>, settings: HashMap<String,Value>, tx: Option<Sender<Outcome>>, rx: Option<Receiver<Outcome>> }
 impl Home {
+    fn finish(&mut self,ctx:&str,result:Option<Option<bool>>,sdk:&mut Client)->Result<(),String> {
+        if let Some(house)=self.houses.get_mut(ctx) {
+            house.waiting=None; house.dirty=true; house.before=house.lit; house.lit=result.flatten();
+            if sdk.own_effects() { house.answered=Some((Instant::now(),result.is_some())); }
+        }
+        sdk.result(ctx,result.is_some())
+    }
     fn status(&self,ctx:&str,sdk:&mut Client)->Result<(),String> { sdk.inspector(ctx,json!({"type":"status","connected":load().is_ok()})) }
 }
 impl Plugin for Home {
     fn event(&mut self,e:Event,sdk:&mut Client)->Result<(),String> {
         let ctx=e.context.clone();
         let result = (|| -> Result<(),String> { match e.name.as_str() {
-            "willAppear" => { self.settings.insert(ctx.clone(),e.settings().clone()); sdk.title(&ctx,"Home")?; },
-            "willDisappear" => { self.settings.remove(&ctx); },
+            "willAppear" => { self.settings.insert(ctx.clone(),e.settings().clone()); self.houses.insert(ctx.clone(),House{dirty:true,..House::default()}); sdk.title(&ctx,"Home")?; },
+            "willDisappear" => { self.settings.remove(&ctx); self.houses.remove(&ctx); },
             "didReceiveSettings" => { self.settings.insert(ctx.clone(),e.settings().clone()); },
             "propertyInspectorDidAppear" => self.status(&ctx,sdk)?,
-            "keyDown" if e.action==ACTION => { let busy=BusyGuard::acquire(&EXECUTING)?; let s=self.settings.get(&ctx).cloned().unwrap_or(Value::Null); let tx=self.tx.as_ref().ok_or("Channel unavailable")?.clone(); sdk.title(&ctx,"…")?; let outcome_ctx=ctx.clone(); thread::spawn(move|| { let result=execute(s); let _=tx.send(Outcome::Execute(outcome_ctx,result)); drop(busy); }); },
+            "keyDown" if e.action==ACTION => { let busy=BusyGuard::acquire(&EXECUTING)?; let s=self.settings.get(&ctx).cloned().unwrap_or(Value::Null); let tx=self.tx.as_ref().ok_or("Channel unavailable")?.clone(); sdk.title(&ctx,"…")?; if let Some(house)=self.houses.get_mut(&ctx) { house.waiting=Some(Instant::now()); } let outcome_ctx=ctx.clone(); thread::spawn(move|| { let result=execute(s); let _=tx.send(Outcome::Execute(outcome_ctx,result)); drop(busy); }); },
             "sendToPlugin" if e.action.is_empty() || e.action==ACTION => match e.payload["type"].as_str().unwrap_or("") {
                 "status" => self.status(&ctx,sdk)?,
                 "disconnect" => { match fs::remove_file(path()?) { Ok(())=>(),Err(err) if err.kind()==std::io::ErrorKind::NotFound=>(),Err(_)=>return Err("Credential deletion failed".into()) };self.status(&ctx,sdk)?; },
@@ -242,8 +264,18 @@ impl Plugin for Home {
         while let Ok(outcome)=self.rx.as_ref().ok_or("Channel unavailable")?.try_recv() { match outcome {
             Outcome::Connect(ctx,r) => { sdk.inspector(&ctx,json!({"type":"message","message":r.as_ref().map(|_|"Connected / Connecté").unwrap_or_else(|e|e.as_str())}))?; self.status(&ctx,sdk)?; },
             Outcome::List(ctx,r) => match r { Ok(homes)=>sdk.inspector(&ctx,json!({"type":"homes","homes":homes}))?,Err(message)=>sdk.inspector(&ctx,json!({"type":"message","message":message}))? },
-            Outcome::Execute(ctx,r) => match r { Ok(state)=>{sdk.title(&ctx,"Sent")?;match state {Some(on)=>sdk.state(&ctx,on,StateSource::Confirmed)?,None=>sdk.state_unknown(&ctx)?};sdk.ok(&ctx)?;},Err(e)=>{sdk.state_unknown(&ctx)?;sdk.title(&ctx,&e)?;sdk.alert(&ctx)?;} },
+            Outcome::Execute(ctx,r) => match r { Ok(state)=>{sdk.title(&ctx,"Home")?;match state {Some(on)=>sdk.state(&ctx,on,StateSource::Confirmed)?,None=>sdk.state_unknown(&ctx)?};self.finish(&ctx,Some(state),sdk)?;},Err(e)=>{sdk.state_unknown(&ctx)?;sdk.title(&ctx,&e)?;self.finish(&ctx,None,sdk)?;} },
         } } Ok(())
+    }
+    fn frame(&mut self,sdk:&mut Client)->Result<bool,String> {
+        let motion=face::motion(); let mut playing=false;
+        for (ctx,house) in &mut self.houses {
+            if house.answered.is_some_and(|(at,_)|at.elapsed().as_secs_f32()>=ANSWER) { house.answered=None; house.dirty=true; }
+            let moving=motion&&(house.answered.is_some()||house.waiting.is_some());
+            playing|=moving;
+            if moving||std::mem::take(&mut house.dirty) { sdk.image(ctx,&house.draw().png()?)?; }
+        }
+        Ok(playing)
     }
 }
 fn main() { let (tx,rx)=mpsc::channel(); if let Err(e)=novydeck_sdk::run(Home{tx:Some(tx),rx:Some(rx),..Home::default()}) { eprintln!("googlehome: {e}");std::process::exit(1); } }
