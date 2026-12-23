@@ -1,0 +1,44 @@
+{
+  "Name": "NovyDeck Wallpaper Engine",
+  "Description": "CLI officielle Wallpaper Engine : fonds par écran, profils et bascules Pause/Lecture ou Arrêt/Lecture globales à état local partagé.",
+  "com.novydeck.wallpaperengine.wallpaper": {
+    "Name": "Ouvrir un fond",
+    "Tooltip": "Ouvre un fond sur l'écran choisi."
+  },
+  "com.novydeck.wallpaperengine.playlist": {
+    "Name": "Ouvrir une playlist",
+    "Tooltip": "Lance une playlist enregistrée sur l'écran choisi."
+  },
+  "com.novydeck.wallpaperengine.next": {
+    "Name": "Fond suivant",
+    "Tooltip": "Passe au fond suivant sur un écran."
+  },
+  "com.novydeck.wallpaperengine.profile": {
+    "Name": "Ouvrir profil (tous écrans)",
+    "Tooltip": "Applique un profil enregistré."
+  },
+  "com.novydeck.wallpaperengine.pause": {
+    "Name": "Pause / Lecture (tous écrans)",
+    "Tooltip": "Alterne pause et lecture."
+  },
+  "com.novydeck.wallpaperengine.play": {
+    "Name": "Lecture (tous écrans)",
+    "Tooltip": "Reprend la lecture."
+  },
+  "com.novydeck.wallpaperengine.stop": {
+    "Name": "Arrêt (tous écrans)",
+    "Tooltip": "Arrête les fonds."
+  },
+  "com.novydeck.wallpaperengine.stopplay": {
+    "Name": "Arrêt / Lecture (tous écrans)",
+    "Tooltip": "Alterne arrêt et lecture."
+  },
+  "com.novydeck.wallpaperengine.mute": {
+    "Name": "Couper le son (tous écrans)",
+    "Tooltip": "Coupe le son des fonds."
+  },
+  "com.novydeck.wallpaperengine.unmute": {
+    "Name": "Rétablir le son (tous écrans)",
+    "Tooltip": "Rétablit le son des fonds."
+  }
+}

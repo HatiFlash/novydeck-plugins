@@ -1,0 +1,8 @@
+{
+  "Name": "NovyDeck Google Assistant Command",
+  "Description": "Envoie une commande écrite aux appareils Google Home via Google Assistant SDK, sans Home Assistant.",
+  "com.novydeck.googleassistant.command": {
+    "Name": "Envoyer une commande",
+    "Tooltip": "Envoie votre phrase à Google Assistant."
+  }
+}

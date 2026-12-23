@@ -1,0 +1,8 @@
+{
+  "Name": "NovyDeck Activité PC / PC Activity",
+  "Description": "Activité locale du clavier et de la manette. Classification jeu/vidéo indisponible si l'identité est incertaine.",
+  "com.novydeck.pcactivity.refresh": {
+    "Name": "Rafraîchir l'activité PC",
+    "Tooltip": "Relit l'activité immédiatement."
+  }
+}

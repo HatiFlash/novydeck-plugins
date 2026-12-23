@@ -1,0 +1,16 @@
+{
+  "Name": "NovyDeck Counter",
+  "Description": "Compteur, note rapide et presse-papiers natifs pour Stream Deck.",
+  "com.novydeck.counter.counter": {
+    "Name": "Compteur",
+    "Tooltip": "Appui bref : ajoute le pas choisi. Appui long : retour à zéro."
+  },
+  "com.novydeck.counter.note": {
+    "Name": "Note rapide",
+    "Tooltip": "Copie votre texte dans le presse-papiers."
+  },
+  "com.novydeck.counter.clipboard": {
+    "Name": "Presse-papiers",
+    "Tooltip": "Appui long : mémorise le texte copié. Appui bref : le copie à nouveau."
+  }
+}

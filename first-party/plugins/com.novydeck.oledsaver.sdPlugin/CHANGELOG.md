@@ -5,6 +5,7 @@
 - The real screen also switches off like an old TV, and opens again smoothly / Le vrai écran s'éteint lui aussi comme un vieux téléviseur, et se rouvre en douceur.
 - New "On screen" setting: pure black (default), starry night, or a dim clock that moves every minute. Nothing stays lit in the same place / Nouveau réglage « À l'écran » : noir pur (par défaut), nuit étoilée, ou heure discrète qui change de place chaque minute. Rien ne reste allumé au même endroit.
 - "Close on mouse movement" ignores a mouse that has not really moved / « Fermer au mouvement de la souris » ignore une souris qui n'a pas vraiment bougé.
+- Action names in French / Noms des actions en français.
 
 ## 1.1.4
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.

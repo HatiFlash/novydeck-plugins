@@ -4,6 +4,8 @@
 - New live faces: big time inside a seconds ring, a timer ring that drains and turns red, a ringing alarm / Nouvelles touches vivantes : heure au centre de l'anneau des secondes, minuteur qui se vide et rougit, sonnerie animée.
 - A running timer or stopwatch keeps going while another page is shown / Un minuteur ou un chronomètre lancé continue quand une autre page est affichée.
 - A press silences the alarm; durations over one hour show the hours / Un appui fait taire la sonnerie ; au-delà d'une heure, les heures s'affichent.
+- Settings now show only what the chosen action uses; one-click durations for the timer / Les réglages ne montrent que ce qui sert à l'action choisie ; durées en un clic pour le minuteur.
+- Action names in French / Noms des actions en français.
 
 ## 1.0.4
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.

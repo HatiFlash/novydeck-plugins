@@ -1,0 +1,8 @@
+{
+  "Name": "NovyDeck Google Home",
+  "Description": "API privée expérimentale Google Home : appareil, pièce ou groupe choisi ; bascule ON/OFF selon état réel et luminosité si disponible.",
+  "com.novydeck.googlehome.control": {
+    "Name": "Commander un appareil ou une pièce",
+    "Tooltip": "Bascule, ON, OFF ou luminosité de vos appareils."
+  }
+}

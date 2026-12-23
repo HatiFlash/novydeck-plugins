@@ -1,0 +1,16 @@
+{
+  "Name": "NovyDeck Now Playing",
+  "Description": "Commandes de lecture et pochette pour lecteurs multimédias compatibles GSMTC Windows.",
+  "com.novydeck.nowplaying.play": {
+    "Name": "Lecture / Pause",
+    "Tooltip": "Affiche la pochette et met en pause ou reprend la lecture."
+  },
+  "com.novydeck.nowplaying.next": {
+    "Name": "Suivant",
+    "Tooltip": "Passe à la piste suivante."
+  },
+  "com.novydeck.nowplaying.previous": {
+    "Name": "Précédent",
+    "Tooltip": "Revient à la piste précédente."
+  }
+}

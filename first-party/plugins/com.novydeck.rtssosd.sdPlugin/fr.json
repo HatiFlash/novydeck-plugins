@@ -1,0 +1,8 @@
+{
+  "Name": "NovyDeck RivaTuner OSD",
+  "Description": "Affiche, masque ou bascule directement l'overlay de RivaTuner Statistics Server (sans touches simulées) ; la touche reflète l'état réel de l'overlay.",
+  "com.novydeck.rtssosd.osd": {
+    "Name": "Overlay RivaTuner",
+    "Tooltip": "Affiche, masque ou bascule l'overlay."
+  }
+}
