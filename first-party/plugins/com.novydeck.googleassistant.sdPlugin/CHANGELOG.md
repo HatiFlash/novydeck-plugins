@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.0
+- The key shows the command and four dots that dance while it is sent, then a check mark or a cross / La touche affiche la commande et quatre points qui dansent pendant l'envoi, puis une coche ou une croix.
+
 ## 1.0.4
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.
 

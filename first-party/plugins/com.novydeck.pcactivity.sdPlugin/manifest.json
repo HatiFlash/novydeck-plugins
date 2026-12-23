@@ -1,5 +1,5 @@
 {
-  "Name":"NovyDeck Activité PC / PC Activity", "Description":"Local keyboard, gamepad and fullscreen observations / Observations locales de l'activité PC", "Author":"NovyDeck", "Version":"0.1.1", "SDKVersion":2,
+  "Name":"NovyDeck Activité PC / PC Activity", "Description":"Local keyboard, gamepad and fullscreen observations / Observations locales de l'activité PC", "Author":"NovyDeck", "Version":"0.2.0", "SDKVersion":2,
   "CodePathWin":"bin/novydeck-pcactivity.exe", "Icon":"images/plugin-icon", "URL":"https://github.com/HatiFlash/novydeck-plugins",
   "OS":[{"Platform":"windows","MinimumVersion":"10"}], "Software":{"MinimumVersion":"6.0"},
   "novydeckStates":[

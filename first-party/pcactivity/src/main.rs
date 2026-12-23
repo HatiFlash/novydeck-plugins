@@ -1,6 +1,9 @@
 use novydeck_pcactivity::{ClassificationSettings, Focus, Observer, Sensors, Snapshot};
-use novydeck_sdk::{Client, Event, Plugin, PluginStateValue};
-use std::time::{Duration, Instant};
+use novydeck_sdk::{face, faces, tr, Client, Event, Plugin, PluginStateValue};
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
 
 #[cfg(windows)]
 mod platform {
@@ -201,12 +204,57 @@ mod platform {
     }
 }
 
+const PULSE: Duration = Duration::from_millis(1200);
+/// Sans clavier, souris ni manette depuis ce délai, le PC est au repos.
+const AWAY: f64 = 120.0;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Doing {
+    Playing,
+    Watching,
+    Active,
+    Away,
+    Unknown,
+}
+impl Doing {
+    fn of(snapshot: Option<Snapshot>) -> Self {
+        let Some(now) = snapshot else {
+            return Self::Unknown;
+        };
+        if now.game == Some(true) {
+            return Self::Playing;
+        }
+        if now.video == Some(true) {
+            return Self::Watching;
+        }
+        let last = [now.idle, now.gamepad].into_iter().flatten();
+        match last.reduce(f64::min) {
+            Some(seconds) if seconds < AWAY => Self::Active,
+            Some(_) => Self::Away,
+            None => Self::Unknown,
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Playing => tr("En jeu", "Gaming"),
+            Self::Watching => tr("Vidéo", "Video"),
+            Self::Active => tr("Actif", "Active"),
+            Self::Away => tr("Au repos", "Away"),
+            Self::Unknown => tr("Activité", "Activity"),
+        }
+    }
+}
+
 struct Activity {
     sensors: platform::Windows,
     observer: Observer,
     last_sample: Option<Instant>,
     last_publish: Option<Instant>,
     last: Option<Snapshot>,
+    keys: HashSet<String>,
+    /// État écrit sur les touches et début de l'onde qui l'accompagne.
+    shown: Option<Doing>,
+    pulse: Option<Instant>,
+    dirty: bool,
 }
 impl Default for Activity {
     fn default() -> Self {
@@ -216,6 +264,10 @@ impl Default for Activity {
             last_sample: None,
             last_publish: None,
             last: None,
+            keys: HashSet::new(),
+            shown: None,
+            pulse: None,
+            dirty: false,
         }
     }
 }
@@ -318,21 +370,81 @@ impl Plugin for Activity {
             self.last = None;
             self.publish(sdk)?;
         }
+        match event.name.as_str() {
+            "willAppear" => {
+                self.keys.insert(event.context.clone());
+                self.dirty = true;
+            }
+            "willDisappear" => {
+                self.keys.remove(&event.context);
+            }
+            _ => {}
+        }
         if event.name == "keyDown" {
             self.last_sample = None;
             self.last_publish = None;
             self.publish(sdk)?;
-            sdk.ok(&event.context)?;
+            self.pulse = Some(Instant::now());
+            sdk.result(&event.context, true)?;
         }
         Ok(())
     }
     fn tick(&mut self, sdk: &mut Client) -> Result<(), String> {
         self.publish(sdk)
     }
+    fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
+        if self.keys.is_empty() {
+            return Ok(false);
+        }
+        let now = Doing::of(self.last);
+        if self.shown != Some(now) {
+            // L'onde passe quand l'activité change, pas au premier affichage.
+            self.pulse = self.shown.map(|_| Instant::now());
+            self.shown = Some(now);
+            self.dirty = true;
+        }
+        if !face::motion() || self.pulse.is_some_and(|at| at.elapsed() >= PULSE) {
+            self.dirty |= self.pulse.take().is_some();
+        }
+        if self.pulse.is_none() && !std::mem::take(&mut self.dirty) {
+            return Ok(false);
+        }
+        let t = self
+            .pulse
+            .map_or(1.0, |at| at.elapsed().as_secs_f32() / PULSE.as_secs_f32());
+        let live = matches!(now, Doing::Playing | Doing::Watching | Doing::Active);
+        let png = faces::activity(now.label(), live, t).png()?;
+        for key in &self.keys {
+            sdk.image(key, &png)?;
+        }
+        Ok(self.pulse.is_some())
+    }
 }
 fn main() {
     if let Err(err) = novydeck_sdk::run(Activity::default()) {
         eprintln!("pcactivity: {err}");
         std::process::exit(1);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_key_says_what_the_pc_is_doing() {
+        let state = |idle, gamepad, game, video| {
+            Doing::of(Some(Snapshot {
+                idle,
+                gamepad,
+                game,
+                video,
+            }))
+        };
+        assert_eq!(Doing::of(None), Doing::Unknown);
+        assert_eq!(state(None, None, None, None), Doing::Unknown);
+        assert_eq!(state(Some(3.0), None, None, None), Doing::Active);
+        assert_eq!(state(Some(900.0), Some(2.0), None, None), Doing::Active);
+        assert_eq!(state(Some(900.0), None, None, Some(false)), Doing::Away);
+        assert_eq!(state(Some(900.0), None, None, Some(true)), Doing::Watching);
+        assert_eq!(state(Some(1.0), None, Some(true), None), Doing::Playing);
     }
 }

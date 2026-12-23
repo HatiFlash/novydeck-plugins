@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+- Round gauges that glide between readings, with the recent curve behind them / Jauges rondes qui glissent d'une mesure à l'autre, avec la courbe récente en fond.
+- GPU load now counts programs started after the plugin / La charge du GPU compte aussi les programmes lancés après le plugin.
+- Only the sensors of visible keys are read, and the NVIDIA library is loaded once / Seuls les capteurs des touches visibles sont lus, et la bibliothèque NVIDIA n'est chargée qu'une fois.
+
 ## 1.0.4
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.
 

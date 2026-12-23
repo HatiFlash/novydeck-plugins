@@ -1,5 +1,5 @@
-use std::{collections::HashMap,io::{Read,Write},net::{IpAddr,Ipv4Addr,SocketAddr,TcpStream},time::Duration};
-use novydeck_sdk::{Client,Event,Plugin};
+use std::{collections::HashMap,io::{Read,Write},net::{IpAddr,Ipv4Addr,SocketAddr,TcpStream},sync::mpsc::{channel,Receiver,Sender},thread,time::{Duration,Instant}};
+use novydeck_sdk::{face,faces,tr,Client,Event,Plugin};
 use serde_json::{json,Value};
 
 const ENDPOINT:&str="127.0.0.1:16038";
@@ -33,23 +33,71 @@ fn patch_at(address:SocketAddr,on:bool)->Result<(),String>{
 }
 fn patch(on:bool)->Result<(),String>{patch_at(ENDPOINT.parse().expect("fixed loopback address"),on)}
 
-#[derive(Default)]struct SignalRgb{settings:HashMap<String,Value>}
+const SPIN:f32=1.4;
+/// Une touche : ses réglages et l'animation en cours.
+struct Key{settings:Value,waiting:Option<Instant>,answered:Option<(Instant,bool)>,dirty:bool}
+impl Key{
+    fn new(settings:Value)->Self{Self{settings,waiting:None,answered:None,dirty:true}}
+    fn draw(&self)->face::Face{
+        let on=enabled(&self.settings);
+        let label=match on{Ok(true)=>tr("Allumer","Lights on"),Ok(false)=>tr("Éteindre","Lights off"),Err(_)=>tr("À régler","Set up")};
+        let on=on.unwrap_or(false);
+        if let Some(at)=self.waiting{return faces::lights(if on{0.55}else{0.35},at.elapsed().as_secs_f32()*0.6,label)}
+        let Some((at,ok))=self.answered else{return faces::lights(if on{1.0}else{0.0},1.0,label)};
+        let t=at.elapsed().as_secs_f32()/SPIN;
+        if !ok{
+            let mut face=faces::lights(0.0,0.0,label);
+            let shown=face::part(t,0.0,0.1)*(1.0-face::part(t,0.85,1.0));
+            face.verdict(false,[face::SIDE/2.0,58.0,44.0*face::spring(face::part(t,0.0,0.5))],face::part(t,0.15,0.5),shown);
+            return face;
+        }
+        // Allumer : l'arc-en-ciel s'emballe puis se pose. Éteindre : il se vide de ses couleurs.
+        let lit=if on{(0.4+t*2.0).min(1.0)}else{1.0-(t*1.8).min(1.0)};
+        faces::lights(lit,face::ease_out(t),label)
+    }
+}
+struct SignalRgb{keys:HashMap<String,Key>,tx:Sender<(String,Result<(),String>)>,rx:Receiver<(String,Result<(),String>)>}
+impl Default for SignalRgb{fn default()->Self{let (tx,rx)=channel();Self{keys:HashMap::new(),tx,rx}}}
 impl Plugin for SignalRgb{
     fn event(&mut self,e:Event,sdk:&mut Client)->Result<(),String>{
         let ctx=e.context.clone();
         match e.name.as_str(){
-            "willAppear"|"didReceiveSettings"=>{self.settings.insert(ctx,e.settings().clone());},
-            "willDisappear"=>{self.settings.remove(&ctx);},
+            "willAppear"|"didReceiveSettings"=>{self.keys.insert(ctx,Key::new(e.settings().clone()));},
+            "willDisappear"=>{self.keys.remove(&ctx);},
             "keyDown" if e.action=="com.novydeck.signalrgb.lighting"=>{
-                let result=self.settings.get(&ctx).ok_or("Missing SignalRGB settings".into()).and_then(enabled).and_then(patch);
-                match result{Ok(())=>sdk.ok(&ctx)?,Err(message)=>{
-                    sdk.inspector(&ctx,json!({"type":"message","message":message}))?;
-                    sdk.alert(&ctx)?;
-                }}
+                let Some(key)=self.keys.get_mut(&ctx) else{return Ok(())};
+                // Une réponse est déjà attendue : un second appui n'empile rien.
+                if key.waiting.is_some(){return Ok(())}
+                let wanted=enabled(&key.settings);
+                key.waiting=Some(Instant::now());
+                let tx=self.tx.clone();
+                thread::spawn(move||{let _=tx.send((ctx,wanted.and_then(patch)));});
             },_=>()
-        }Ok(())
+        }
+        let _=sdk;
+        Ok(())
     }
-    fn tick(&mut self,_:&mut Client)->Result<(),String>{Ok(())}
+    fn tick(&mut self,sdk:&mut Client)->Result<(),String>{
+        while let Ok((ctx,result))=self.rx.try_recv(){
+            if let Some(key)=self.keys.get_mut(&ctx){
+                key.waiting=None;key.dirty=true;
+                if sdk.own_effects(){key.answered=Some((Instant::now(),result.is_ok()));}
+            }
+            if let Err(message)=&result{sdk.inspector(&ctx,json!({"type":"message","message":message}))?;}
+            sdk.result(&ctx,result.is_ok())?;
+        }
+        Ok(())
+    }
+    fn frame(&mut self,sdk:&mut Client)->Result<bool,String>{
+        let motion=face::motion();let mut playing=false;
+        for (ctx,key) in &mut self.keys{
+            if key.answered.is_some_and(|(at,_)|at.elapsed().as_secs_f32()>=SPIN){key.answered=None;key.dirty=true;}
+            let moving=motion&&(key.answered.is_some()||key.waiting.is_some());
+            if moving||std::mem::take(&mut key.dirty){sdk.image(ctx,&key.draw().png()?)?;}
+            playing|=moving;
+        }
+        Ok(playing)
+    }
 }
 fn main(){if let Err(e)=novydeck_sdk::run(SignalRgb::default()){eprintln!("signalrgb: {e}");std::process::exit(1)}}
 
