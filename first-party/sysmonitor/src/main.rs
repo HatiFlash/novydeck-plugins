@@ -202,6 +202,7 @@ impl Monitor {
             RAM => {
                 let used = format!("{:.1} {}", self.used, tr("Go", "GB"));
                 let used = if novydeck_sdk::french() { used.replace('.', ",") } else { used };
+                let used = if novydeck_sdk::french() { used.replace('.', ",") } else { used };
                 let detail = if self.ram.known { &used } else { missing(&self.ram) };
                 faces::gauge(tints::RAM, "RAM", self.ram.shown(motion), detail, &self.ram.history)
             }

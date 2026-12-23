@@ -3,6 +3,7 @@
 use novydeck_sdk::{
     face::{command, Face, Glyph, Motion},
     faces::{self, glyphs, tints, Sky, Voice},
+    tr,
 };
 use std::{fs, path::PathBuf};
 
@@ -60,7 +61,9 @@ fn main() -> Result<(), String> {
         let ring = (left as f32 + 1.0 - faces::beat(1, ms) * 60.0) / 60.0;
         faces::duration(&format!("00:{left:02}"), ring, true, true, 1.0)
     })?;
-    out.film("alarm", 4.0, 0.25, |t| faces::alarm("C'est fini !", t))?;
+    out.film("alarm", 4.0, 0.25, |t| {
+        faces::alarm(tr("C'est fini !", "Time's up!"), t)
+    })?;
     out.film("stopwatch", 4.0, 3.5, |t| {
         let (ms, s) = ms(t);
         faces::duration(
@@ -75,17 +78,20 @@ fn main() -> Result<(), String> {
         faces::duration("01:42", 0.7, false, false, t / 0.4)
     })?;
     out.film("counter", 1.0, 0.95, |t| {
-        faces::count(41, 42, "Compteur", t / 0.6)
+        faces::count(41, 42, tr("Compteur", "Count"), t / 0.6)
     })?;
     out.film("counter-reset", 1.0, 0.95, |t| {
-        faces::count(42, 0, "Compteur", t / 0.6)
+        faces::count(42, 0, tr("Compteur", "Count"), t / 0.6)
     })?;
     let press = |t: f32| (t < 0.9).then_some((t / 0.9, true));
     out.film("note", 1.2, 1.1, |t| {
         faces::note(
             glyphs::NOTES,
-            "Bonjour, je reviens vers vous demain",
-            "Vide",
+            tr(
+                "Bonjour, je reviens vers vous demain",
+                "Hello, I will get back to you tomorrow",
+            ),
+            tr("Vide", "Empty"),
             press(t),
         )
     })?;
@@ -93,12 +99,12 @@ fn main() -> Result<(), String> {
         faces::note(
             glyphs::COPY,
             "https://github.com/HatiFlash/NovyDeck",
-            "Vide",
+            tr("Vide", "Empty"),
             press(t),
         )
     })?;
     out.film("clipboard-empty", 0.1, 0.0, |_| {
-        faces::note(glyphs::COPY, "", "Vide", None)
+        faces::note(glyphs::COPY, "", tr("Vide", "Empty"), None)
     })?;
     // Courbes d'exemple : douces, bornées, jamais présentées comme une mesure.
     let curve = |seed: f32, base: f32, wide: f32| {
@@ -114,7 +120,13 @@ fn main() -> Result<(), String> {
     };
     for (name, tint, label, detail, curve) in [
         ("cpu", tints::MONITOR, "CPU", "", curve(1.0, 0.34, 0.16)),
-        ("ram", tints::RAM, "RAM", "20,1 Go", curve(2.0, 0.63, 0.02)),
+        (
+            "ram",
+            tints::RAM,
+            "RAM",
+            tr("20,1 Go", "20.1 GB"),
+            curve(2.0, 0.63, 0.02),
+        ),
         ("gpu", tints::GPU, "GPU", "", curve(4.0, 0.56, 0.22)),
     ] {
         out.film(name, 6.0, 2.0, |t| {
@@ -158,8 +170,8 @@ fn main() -> Result<(), String> {
     let song = |playing| faces::Track {
         cover: Some(&one),
         before: None,
-        title: "Route de nuit",
-        artist: "Exemple",
+        title: tr("Route de nuit", "Night drive"),
+        artist: tr("Exemple", "Example"),
         playing,
         progress: Some(0.42),
     };
@@ -173,7 +185,7 @@ fn main() -> Result<(), String> {
         let next = faces::Track {
             cover: Some(&two),
             before: Some((&one, t / 0.6)),
-            title: "Marée haute",
+            title: tr("Marée haute", "High tide"),
             progress: Some(0.02),
             ..song(true)
         };
@@ -246,24 +258,24 @@ fn main() -> Result<(), String> {
     out.film("saver-to-night", 1.4, 1.35, |t| faces::saver(t / 1.3, 0.0))?;
     out.film("saver-on", faces::NIGHT_LOOP, 0.9, |t| faces::saver(1.0, t))?;
     out.film("osd-on", 1.0, 0.95, |t| {
-        faces::osd(Some(true), "OSD", t / 0.7)
+        faces::osd(Some(true), "OSD ON", t / 0.7)
     })?;
     out.film("osd-off", 1.0, 0.95, |t| {
-        faces::osd(Some(false), "OSD", t / 0.7)
+        faces::osd(Some(false), "OSD OFF", t / 0.7)
     })?;
     out.film("osd-unknown", 0.1, 0.0, |_| faces::osd(None, "OSD ?", 1.0))?;
     out.film("lights-on", 1.6, 1.55, |t| {
         faces::lights(
             (t / 0.4).min(1.0),
             novydeck_sdk::face::ease_out(t / 1.4),
-            "Allumer",
+            tr("Allumer", "Lights on"),
         )
     })?;
     out.film("lights-off", 1.0, 0.95, |t| {
-        faces::lights(1.0 - (t / 0.6).min(1.0), 0.0, "Éteindre")
+        faces::lights(1.0 - (t / 0.6).min(1.0), 0.0, tr("Éteindre", "Lights off"))
     })?;
     out.film("assistant", 0.1, 0.0, |_| {
-        faces::assistant("Allume le salon", Voice::Rest)
+        faces::assistant(tr("Allume le salon", "Turn on the lounge"), Voice::Rest)
     })?;
     out.film("assistant-send", 2.8, 0.55, |t| {
         let state = if t < 1.6 {
@@ -271,7 +283,41 @@ fn main() -> Result<(), String> {
         } else {
             Voice::Done((t - 1.6) / 1.1, true)
         };
-        faces::assistant("Allume le salon", state)
+        faces::assistant(tr("Allume le salon", "Turn on the lounge"), state)
+    })?;
+    let reading = |name: &str, value: &str, unit: &str, lit| faces::Reading {
+        name: name.into(),
+        value: value.into(),
+        unit: unit.into(),
+        lit,
+    };
+    let salon = tr("Température du salon", "Living room temperature");
+    let warm = |v| reading(salon, v, "°C", None);
+    let (before, after) = (
+        warm(tr("21,3", "21.3")),
+        warm(tr("21,5", "21.5")),
+    );
+    out.film("state-sensor", 0.6, 0.6, |t| {
+        faces::reading(Some(&before), &after, (t / 0.45).min(1.0))
+    })?;
+    let lamp = tr("Lampe du salon", "Living room lamp");
+    let (off, on) = (
+        reading(lamp, tr("Éteint", "Off"), "", Some(false)),
+        reading(lamp, tr("Allumé", "On"), "", Some(true)),
+    );
+    out.film("state-on", 0.6, 0.6, |t| {
+        faces::reading(Some(&off), &on, (t / 0.45).min(1.0))
+    })?;
+    out.film("state-off", 0.6, 0.6, |t| {
+        faces::reading(Some(&on), &off, (t / 0.45).min(1.0))
+    })?;
+    let battery = tr("Batterie du téléphone", "Phone battery");
+    let (low, high) = (
+        reading(battery, "64", "%", None),
+        reading(battery, "82", "%", None),
+    );
+    out.film("state-level", 0.6, 0.6, |t| {
+        faces::reading(Some(&low), &high, (t / 0.45).min(1.0))
     })?;
     out.film("house-on", 1.2, 1.1, |t| {
         faces::house(
@@ -297,12 +343,36 @@ fn main() -> Result<(), String> {
         ("weather-rain", Sky::Rain, "12°", "Brest"),
         ("weather-snow", Sky::Snow, "-2°", "Grenoble"),
         ("weather-storm", Sky::Storm, "21°", "Toulouse"),
-        ("weather-forecast", Sky::Rain, "8° / 14°", "Demain"),
-        ("weather-offline", Sky::Offline, "—", "Hors ligne"),
+        (
+            "weather-forecast",
+            Sky::Rain,
+            "8° / 14°",
+            tr("Demain", "Tomorrow"),
+        ),
+        (
+            "weather-offline",
+            Sky::Offline,
+            "—",
+            tr("Hors ligne", "Offline"),
+        ),
     ] {
         out.film(name, 5.2, 0.05, |t| faces::weather(sky, value, small, t))?;
     }
-    out.film("activity", 1.4, 1.35, |t| {
-        faces::activity("Actif", true, t / 1.2)
-    })
+    for (name, label, live) in [
+        ("activity", tr("Actif", "Active"), true),
+        ("activity-game", tr("En jeu", "Gaming"), true),
+        ("activity-away", tr("Au repos", "Away"), false),
+    ] {
+        out.film(name, 1.4, 1.35, |t| faces::activity(label, live, t / 1.2))?;
+    }
+    for (name, phrase) in [
+        ("assistant-music", tr("Mets du jazz", "Play some jazz")),
+        (
+            "assistant-heat",
+            tr("Chauffe à 20 degrés", "Heat to 20 degrees"),
+        ),
+    ] {
+        out.film(name, 0.1, 0.0, |_| faces::assistant(phrase, Voice::Rest))?;
+    }
+    Ok(())
 }

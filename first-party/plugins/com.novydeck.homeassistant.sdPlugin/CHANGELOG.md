@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+- **Display state** shows the entity name, its value in large type and its unit; a light on glows, a percentage fills a bar, and every change slides into place / **Afficher un état** montre le nom de l'entité, sa valeur en grand et son unité ; une lumière allumée rayonne, un pourcentage remplit une barre et chaque changement glisse à sa place.
+- Action names in French / Noms des actions en français.
+- The value of each entity is no longer cut in the settings list / La valeur de chaque entité n'est plus coupée dans la liste des réglages.
+
 ## 1.6.2
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.
 

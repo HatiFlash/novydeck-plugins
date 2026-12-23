@@ -34,6 +34,7 @@ pub mod tints {
     pub const ASSISTANT: Tint = Tint::new([214, 94, 135], [138, 55, 117]);
     pub const HOUSE: Tint = Tint::new([72, 152, 139], [36, 90, 115]);
     pub const WALLPAPER: Tint = Tint::new([111, 99, 218], [49, 68, 149]);
+    pub const HOME: Tint = Tint::new([50, 168, 214], [28, 92, 150]);
     pub const ACTIVITY: Tint = Tint::new([41, 164, 172], [24, 84, 125]);
 }
 
@@ -270,6 +271,64 @@ pub fn gauge(tint: Tint, label: &str, value: Option<f32>, detail: &str, history:
     );
     face
 }
+/// Un état lu ailleurs : son nom, sa valeur en grand, son unité.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reading {
+    pub name: String,
+    pub value: String,
+    pub unit: String,
+    /// Allumé, éteint, ou sans objet.
+    pub lit: Option<bool>,
+}
+/// La nouvelle valeur (`t` de 0 à 1) pousse l'ancienne vers le haut.
+pub fn reading(old: Option<&Reading>, new: &Reading, t: f32) -> Face {
+    let mut face = Face::dark(tints::HOME);
+    let t = ease_out(t);
+    let light = |r: &Reading| if r.lit == Some(true) { 1.0 } else { 0.0 };
+    let lit = old.map_or(light(new), |old| {
+        light(old) + (light(new) - light(old)) * t
+    });
+    face.glow(MID, MID + 14.0, 78.0, AMBER, 0.42 * lit);
+    let level = |r: &Reading| {
+        let v = r.value.replace(',', ".").parse::<f32>().ok()?;
+        (r.unit == "%").then_some((v / 100.0).clamp(0.0, 1.0))
+    };
+    if let Some(to) = level(new) {
+        let from = old.and_then(level).unwrap_or(to);
+        face.rounded([18.0, 121.0, SIDE - 36.0, 7.0], 3.5, WHITE, 0.14);
+        let filled = (SIDE - 36.0) * (from + (to - from) * t);
+        if filled > 3.0 {
+            face.rounded([18.0, 121.0, filled, 7.0], 3.5, tints::HOME.bright(), 1.0);
+        }
+    }
+    let name = wrap(&new.name, 17.0, SIDE - 20.0, 2);
+    let mut show = |r: &Reading, shift: f32, alpha: f32| {
+        let ink = match r.lit {
+            Some(true) => mix(WHITE, AMBER, 0.55),
+            Some(false) => MUTED,
+            None => WHITE,
+        };
+        let y = if name.len() > 1 { 98.0 } else { 92.0 } + shift;
+        let small = Face::text_width(&r.unit, 20.0) + if r.unit.is_empty() { 0.0 } else { 5.0 };
+        let room = SIDE - 18.0 - small;
+        let wide = Face::text_width(&r.value, 42.0).min(room);
+        face.text_in(&r.value, [MID - small / 2.0, y, room], 42.0, ink, alpha);
+        let x = MID + wide / 2.0 + 2.5;
+        face.text_in(&r.unit, [x, y, small.max(1.0)], 20.0, MUTED, alpha);
+    };
+    if let Some(old) = old.filter(|_| t < 1.0) {
+        show(old, -26.0 * t, (1.0 - t * 1.8).max(0.0));
+        show(new, 26.0 * (1.0 - t), part(t, 0.3, 1.0));
+    } else {
+        show(new, 0.0, 1.0);
+    }
+    for (i, line) in name.iter().enumerate() {
+        let y = if name.len() > 1 { 28.0 } else { 38.0 } + i as f32 * 20.0;
+        face.text_in(line, [MID, y, SIDE - 16.0], 17.0, mix(WHITE, MUTED, 0.6), 1.0);
+    }
+    face
+}
+
 /// Deux températures en °C, chacune avec sa barre.
 pub fn temperatures(rows: [(&str, Option<f32>); 2]) -> Face {
     let mut face = Face::dark(tints::MONITOR);

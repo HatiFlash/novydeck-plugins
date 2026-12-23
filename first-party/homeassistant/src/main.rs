@@ -7,7 +7,7 @@ mod rule;
 mod store;
 
 use live::{Entity, Monitor, Settings, Status};
-use novydeck_sdk::{Client, Event, Plugin, StateSource};
+use novydeck_sdk::{face, faces, tr, Client, Event, Plugin, StateSource};
 use reqwest::{blocking::Client as Http, redirect::Policy, Url};
 use rule::{Edge, Machine, Reading, Rule};
 use serde_json::{json, Value};
@@ -1559,6 +1559,14 @@ struct Key {
     label: String,
     auto: Option<Auto>,
 }
+/// Durée du passage d'une valeur à l'autre.
+const FLIP: f32 = 0.45;
+struct Shown {
+    now: faces::Reading,
+    before: Option<faces::Reading>,
+    at: Instant,
+    dirty: bool,
+}
 struct Home {
     keys: HashMap<String, Key>,
     inspectors: HashSet<String>,
@@ -1590,6 +1598,8 @@ struct Home {
     monitor: Monitor,
     /// Latest observed HA brightness/state per context, even when the visible label is unchanged.
     observed_brightness: HashMap<String, Value>,
+    /// Touches « Afficher un état » : ce qui est à l'écran, et la valeur qu'il remplace.
+    shown: HashMap<String, Shown>,
     plugin_states: plugin_states::Publisher,
     last_status: String,
     last_tick: Instant,
@@ -1624,6 +1634,7 @@ impl Home {
             save_error: String::new(),
             monitor,
             observed_brightness: HashMap::new(),
+            shown: HashMap::new(),
             plugin_states: plugin_states::Publisher::default(),
             last_status: String::new(),
             last_tick: Instant::now(),
@@ -1827,9 +1838,51 @@ impl Home {
             .collect();
         json!({"op":"list", "type":"list", "status":"ok", "code":"ok", "message":"", "entities":entities})
     }
-    fn draw(&self, ctx: &str, sdk: &mut Client) -> Result<(), String> {
+    /// Ce que montre une touche « Afficher un état ».
+    fn reading(&self, key: &Key) -> faces::Reading {
+        let id = key.settings["entity"].as_str().unwrap_or("");
+        let entity = self.monitor.lookup(id).flatten();
+        // Une réponse d'erreur, un groupe ou une connexion coupée : le texte tel quel.
+        let Some(e) = entity.filter(|e| key.label.is_empty() || key.label == state_label(e)) else {
+            return faces::Reading {
+                name: tr("État", "State").into(),
+                value: if key.label.is_empty() {
+                    "…".into()
+                } else {
+                    key.label.clone()
+                },
+                ..Default::default()
+            };
+        };
+        let name = e.friendly_name().filter(|name| !name.is_empty());
+        let (value, lit) = readable_state(&e.state);
+        faces::Reading {
+            name: name.unwrap_or(id).chars().take(60).collect(),
+            value: value.chars().take(16).collect(),
+            unit: e.unit().chars().take(8).collect(),
+            lit,
+        }
+    }
+    fn draw(&mut self, ctx: &str, sdk: &mut Client) -> Result<(), String> {
         if let Some(key) = self.keys.get(ctx) {
             if key.action == AUTO {
+                return Ok(());
+            }
+            if key.action == SENSOR {
+                let now = self.reading(key);
+                let before = self.shown.get(ctx).map(|shown| shown.now.clone());
+                if before.is_none() {
+                    sdk.title(ctx, "")?;
+                }
+                if before.as_ref() != Some(&now) {
+                    let shown = Shown {
+                        now,
+                        before,
+                        at: Instant::now(),
+                        dirty: true,
+                    };
+                    self.shown.insert(ctx.to_owned(), shown);
+                }
                 return Ok(());
             }
             if key.action == COLOR_TEMP {
@@ -1949,8 +2002,6 @@ impl Home {
             let lines = [
                 if key.action == TOGGLE {
                     "Maison"
-                } else if key.action == SENSOR {
-                    "État"
                 } else {
                     "Service"
                 },
@@ -2552,6 +2603,28 @@ impl Home {
 }
 
 impl Plugin for Home {
+    /// Fait glisser les valeurs qui viennent de changer.
+    fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
+        let motion = face::motion();
+        let keys = &self.keys;
+        self.shown.retain(|ctx, _| keys.contains_key(ctx));
+        let mut moving = false;
+        for (ctx, shown) in &mut self.shown {
+            if !shown.dirty {
+                continue;
+            }
+            let t = shown.at.elapsed().as_secs_f32() / FLIP;
+            let done = !motion || shown.before.is_none() || t >= 1.0;
+            let t = if done { 1.0 } else { t };
+            sdk.image(
+                ctx,
+                &faces::reading(shown.before.as_ref(), &shown.now, t).png()?,
+            )?;
+            shown.dirty = !done;
+            moving |= !done;
+        }
+        Ok(moving)
+    }
     fn event(&mut self, event: Event, sdk: &mut Client) -> Result<(), String> {
         let ctx = event.context.clone();
         match event.name.as_str() {
@@ -2875,6 +2948,29 @@ impl Plugin for Home {
         Ok(())
     }
 }
+/// État Home Assistant dans la langue de l'interface ; vrai ou faux quand il dit « allumé ».
+fn readable_state(state: &str) -> (String, Option<bool>) {
+    let known = match state {
+        "on" => (tr("Allumé", "On"), Some(true)),
+        "off" => (tr("Éteint", "Off"), Some(false)),
+        "open" => (tr("Ouvert", "Open"), Some(true)),
+        "closed" => (tr("Fermé", "Closed"), Some(false)),
+        "locked" => (tr("Verrouillé", "Locked"), Some(false)),
+        "unlocked" => (tr("Déverrouillé", "Unlocked"), Some(true)),
+        "home" => (tr("Présent", "Home"), Some(true)),
+        "not_home" => (tr("Absent", "Away"), Some(false)),
+        "playing" => (tr("Lecture", "Playing"), Some(true)),
+        "paused" => (tr("En pause", "Paused"), Some(false)),
+        "idle" => (tr("Au repos", "Idle"), Some(false)),
+        "unavailable" => (tr("Indisponible", "Unavailable"), Some(false)),
+        "unknown" => (tr("Inconnu", "Unknown"), Some(false)),
+        _ if state.parse::<f64>().is_ok() => {
+            return (state.replace('.', tr(",", ".")), None);
+        }
+        _ => return (state.to_owned(), None),
+    };
+    (known.0.to_owned(), known.1)
+}
 fn main() {
     if let Err(e) = novydeck_sdk::run(Home::default()) {
         eprintln!("homeassistant: {e}");
@@ -2891,6 +2987,23 @@ mod tests {
             state: state.into(),
             attributes: json!({"unit_of_measurement":"°C", "friendly_name":"Salon"}),
         }
+    }
+    #[test]
+    fn a_state_key_reads_the_name_the_value_and_the_unit() {
+        assert_eq!(readable_state("on").1, Some(true));
+        assert_eq!(readable_state("closed").1, Some(false));
+        assert_eq!(readable_state("cooling"), ("cooling".to_owned(), None));
+        let (mut home, _) = home_with(Config::default(), None);
+        home.monitor.set_test_entity("sensor.salon", ent("21.5"));
+        home.insert_key("ctx", SENSOR, &json!({"entity":"sensor.salon"}));
+        let mut key = home.keys.remove("ctx").unwrap();
+        key.label = state_label(&ent("21.5"));
+        let shown = home.reading(&key);
+        assert_eq!((shown.name.as_str(), shown.unit.as_str()), ("Salon", "°C"));
+        assert!(matches!(shown.value.as_str(), "21.5" | "21,5"));
+        // Une réponse d'erreur garde son propre texte.
+        key.label = "Accès refusé".into();
+        assert_eq!(home.reading(&key).value, "Accès refusé");
     }
     #[test]
     fn color_temp_dynamic_bounds_and_exact_rest_payload() {

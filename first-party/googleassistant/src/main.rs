@@ -203,9 +203,9 @@ const ANSWER: f32 = 1.3;
     tx: Option<Sender<ResultEvent>>, rx: Option<Receiver<ResultEvent>>,
     pending: bool, generation: u64,
 }
-struct Face { sending: Option<Instant>, answered: Option<(Instant, bool)>, dirty: bool }
+struct Face { sending: Option<Instant>, answered: Option<(Instant, bool)>, dirty: bool, note: String }
 impl Face {
-    fn rest() -> Self { Self { sending: None, answered: None, dirty: true } }
+    fn rest() -> Self { Self { sending: None, answered: None, dirty: true, note: String::new() } }
     fn voice(&self) -> Voice {
         match (self.sending, self.answered) {
             (Some(at), _) => Voice::Sending(at.elapsed().as_secs_f32()),
@@ -227,13 +227,15 @@ impl Google {
         sdk.inspector(ctx, json!({"type":"status","connected":connected,"pending":self.pending}))
     }
     fn show_error(&mut self, ctx: &str, message: &str, sdk: &mut Client) -> Result<(), String> {
-        sdk.title(ctx, message)?; self.finish(ctx, false, sdk)
+        self.finish(ctx, false, sdk)?;
+        // Le message remplace la phrase jusqu'au prochain envoi.
+        if let Some(face) = self.faces.get_mut(ctx) { face.note = message.to_owned(); }
+        Ok(())
     }
     fn test(&mut self, ctx: String, sdk: &mut Client) -> Result<(), String> {
         let Some(value) = self.states.get(&ctx) else { return Ok(()); };
         let (phrase, language) = match settings(value) { Ok(s) => s, Err(e) => return self.show_error(&ctx, &e, sdk) };
         let tx = self.tx.as_ref().ok_or("Canal indisponible")?.clone();
-        sdk.title(&ctx, "Envoi…")?;
         self.faces.insert(ctx.clone(), Face { sending: Some(Instant::now()), ..Face::rest() });
         thread::spawn(move || { let _ = tx.send(ResultEvent::Tested(ctx, assist(phrase, language))); });
         Ok(())
@@ -244,9 +246,9 @@ impl Plugin for Google {
         let ctx = event.context.clone();
         let outcome = (|| -> Result<(), String> {
         match event.name.as_str() {
-            "willAppear" => { self.states.insert(ctx.clone(), event.settings().clone()); self.faces.insert(ctx.clone(), Face::rest()); sdk.title(&ctx, "Google")?; }
+            "willAppear" => { self.states.insert(ctx.clone(), event.settings().clone()); self.faces.insert(ctx.clone(), Face::rest()); sdk.title(&ctx, "")?; }
             "willDisappear" => { self.states.remove(&ctx); self.faces.remove(&ctx); }
-            "didReceiveSettings" => { self.states.insert(ctx.clone(), event.settings().clone()); if let Some(face) = self.faces.get_mut(&ctx) { face.dirty = true; } }
+            "didReceiveSettings" => { self.states.insert(ctx.clone(), event.settings().clone()); if let Some(face) = self.faces.get_mut(&ctx) { face.dirty = true; face.note.clear(); } }
             "propertyInspectorDidAppear" => { self.send_status(&ctx, sdk)?; }
             "keyDown" if event.action == ACTION => { self.test(ctx.clone(), sdk)?; }
             "sendToPlugin" => match event.payload["type"].as_str().unwrap_or("") {
@@ -282,7 +284,7 @@ impl Plugin for Google {
                     self.generation += 1;
                     self.pending = false;
                     match fs::remove_file(secret_path()?) { Ok(()) => {}, Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}, Err(_) => return Err("Suppression impossible".into()) }
-                    sdk.title(&ctx, "Non connecté")?; self.send_status(&ctx, sdk)?;
+                    if let Some(face) = self.faces.get_mut(&ctx) { *face = Face { note: "Non connecté".into(), ..Face::rest() }; } self.send_status(&ctx, sdk)?;
                 }
                 "test" => self.test(ctx.clone(), sdk)?,
                 _ => {}
@@ -310,7 +312,7 @@ impl Plugin for Google {
                     self.send_status(&ctx, sdk)?;
                 }
                 ResultEvent::Tested(ctx, result) => match result {
-                    Ok(()) => { sdk.title(&ctx, "Google")?; self.finish(&ctx, true, sdk)?; },
+                    Ok(()) => self.finish(&ctx, true, sdk)?,
                     Err(e) => self.show_error(&ctx, &e, sdk)?,
                 }
             }
@@ -321,12 +323,12 @@ impl Plugin for Google {
         let motion = novydeck_sdk::face::motion();
         let mut playing = false;
         for (ctx, face) in &mut self.faces {
-            if face.answered.is_some_and(|(at, _)| at.elapsed().as_secs_f32() >= ANSWER) { *face = Face::rest(); }
+            if face.answered.is_some_and(|(at, _)| at.elapsed().as_secs_f32() >= ANSWER) { face.answered = None; face.dirty = true; }
             let moving = motion && (face.sending.is_some() || face.answered.is_some());
             playing |= moving;
             if !(moving || std::mem::take(&mut face.dirty)) { continue; }
             let phrase = self.states.get(ctx).and_then(|s| s["phrase"].as_str()).unwrap_or("").trim();
-            let phrase = if phrase.is_empty() { novydeck_sdk::tr("À régler", "Set up") } else { phrase };
+            let phrase = if !face.note.is_empty() { face.note.as_str() } else if phrase.is_empty() { novydeck_sdk::tr("À régler", "Set up") } else { phrase };
             sdk.image(ctx, &faces::assistant(phrase, face.voice()).png()?)?;
         }
         Ok(playing)
