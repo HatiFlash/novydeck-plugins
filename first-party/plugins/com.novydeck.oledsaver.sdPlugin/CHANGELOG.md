@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+- New key animation: the screen collapses like an old TV, the moon rises and the stars twinkle for as long as a screen is covered / Nouvelle animation de touche : l'écran s'éteint comme un vieux téléviseur, la lune se lève et les étoiles scintillent tant qu'un écran est couvert.
+- The real screen also switches off like an old TV, and opens again smoothly / Le vrai écran s'éteint lui aussi comme un vieux téléviseur, et se rouvre en douceur.
+- New "On screen" setting: pure black (default), starry night, or a dim clock that moves every minute. Nothing stays lit in the same place / Nouveau réglage « À l'écran » : noir pur (par défaut), nuit étoilée, ou heure discrète qui change de place chaque minute. Rien ne reste allumé au même endroit.
+- "Close on mouse movement" ignores a mouse that has not really moved / « Fermer au mouvement de la souris » ignore une souris qui n'a pas vraiment bougé.
+
 ## 1.1.4
 - New key icons: one clear white pictogram on the plugin color / Nouvelles icônes de touches : un pictogramme blanc net sur la couleur du plugin.
 - The key now shows the moon pictogram with an ON/OFF badge instead of plain text / La touche affiche la lune avec un badge ON/OFF au lieu d'un simple texte.
