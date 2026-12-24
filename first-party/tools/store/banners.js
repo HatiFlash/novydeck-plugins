@@ -20,7 +20,6 @@ const BANNERS = {
   googlehome: ['house-on', 'house-off', 'house-busy', 'house-on@8'],
   wallpaperengine: ['wallpaper', 'wallpaper-playlist', 'wallpaper-pause', 'wallpaper-next', 'wallpaper-mute'],
   pcactivity: ['activity', 'activity-game', 'activity-away'],
-  'com.elgato.cpu': ['com.elgato.cpu-1', 'com.elgato.cpu-2', 'com.elgato.cpu-0'],
   'com.barraider.stopwatch': ['com.barraider.stopwatch-1', 'com.barraider.stopwatch-2', 'com.barraider.stopwatch-0'],
   weather: ['weather-sun', 'weather-storm', 'weather-night', 'weather-snow', 'weather-rain'],
 };

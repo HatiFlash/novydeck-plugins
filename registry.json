@@ -193,7 +193,7 @@
       "id": "com.novydeck.sysmonitor",
       "name": "NovyDeck System Monitor",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.1.2",
       "description": "Native CPU, RAM and GPU engine monitor with NVIDIA GPU temperature; CPU temperature unavailable without a third-party driver.",
       "description_fr": "Moniteur natif CPU, RAM et moteurs GPU avec température GPU NVIDIA ; température CPU indisponible sans pilote tiers.",
       "summary": "CPU, RAM, GPU and temperature",
@@ -241,8 +241,8 @@
       "tested_decks": [],
       "min_novydeck": "0.9.0",
       "requires": "Windows 10+",
-      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.3.0/com.novydeck.sysmonitor.streamDeckPlugin",
-      "sha256": "49c859ff4c8066d0cd0a1d8556812c928faaaa53df89380087e2fd875dbd2fe8",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.3.1/com.novydeck.sysmonitor.streamDeckPlugin",
+      "sha256": "9c25466ad7ef7aecb31090ec922802f3cd2c1ccf2f0e887cf46253f3d1795d9a",
       "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.sysmonitor.sdPlugin/images/plugin@2x.png",
       "screenshots": [
         "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/sysmonitor/en/deck.jpg",
@@ -847,62 +847,6 @@
         "The dots dance while sending, then a check mark appears",
         "Write the phrase, then test it",
         "A phrase followed by another action"
-      ]
-    },
-    {
-      "id": "com.elgato.cpu",
-      "name": "CPU",
-      "author": "Elgato (Corsair)",
-      "version": "1.2",
-      "description": "Shows the current CPU usage on a key. Official open-source sample plugin from Elgato.",
-      "description_fr": "Affiche l'utilisation actuelle du processeur sur une touche. Plugin d'exemple open source officiel d'Elgato.",
-      "summary": "CPU usage on a key",
-      "summary_fr": "Utilisation du processeur sur une touche",
-      "category": "system",
-      "uuid": "com.elgato.cpu",
-      "actions": [
-        {
-          "name": "CPU",
-          "name_fr": "CPU",
-          "description": "Current processor load.",
-          "description_fr": "Charge actuelle du processeur."
-        }
-      ],
-      "tags": [
-        "cpu",
-        "monitor",
-        "elgato"
-      ],
-      "homepage": "https://github.com/elgatosf/streamdeck-cpu",
-      "license": "MIT",
-      "tested_decks": [
-        "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-      ],
-      "min_novydeck": "0.8.12",
-      "requires": "Windows 10+",
-      "download": "https://github.com/elgatosf/streamdeck-cpu/releases/download/1.2/com.elgato.cpu.streamDeckPlugin",
-      "sha256": "582c03fa2c5118e4a083c5b32d411cede07383668d8f4be4c9f131a13a417276",
-      "icon": "https://raw.githubusercontent.com/elgatosf/streamdeck-cpu/master/Sources/com.elgato.cpu.sdPlugin/pluginIcon@2x.png",
-      "screenshots": [
-        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/com.elgato.cpu/en/deck.jpg",
-        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/com.elgato.cpu/en/film.jpg"
-      ],
-      "tested_by_novydeck": {
-        "version": "1.2",
-        "date": "2026-10-22"
-      },
-      "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/com.elgato.cpu/banner.jpg",
-      "screenshots_fr": [
-        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/com.elgato.cpu/fr/deck.jpg",
-        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/com.elgato.cpu/fr/film.jpg"
-      ],
-      "captions_fr": [
-        "La charge du processeur, mise à jour chaque seconde (valeur d'exemple)",
-        "Le texte suit la charge du processeur"
-      ],
-      "captions": [
-        "The processor load, updated every second (sample value)",
-        "The text follows the processor load"
       ]
     },
     {
