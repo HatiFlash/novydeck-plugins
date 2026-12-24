@@ -1302,6 +1302,106 @@
         "Your city is enough: no account, no key",
         "Forecast for today or tomorrow"
       ]
+    },
+    {
+      "id": "com.novydeck.youtube",
+      "name": "NovyDeck YouTube Live",
+      "author": "NovyDeck",
+      "version": "1.0.0",
+      "description": "See how many people watch your YouTube live stream and send ready-made messages to its chat, from a key.",
+      "description_fr": "Voyez combien de personnes regardent votre direct YouTube et envoyez des messages tout prêts dans son chat, depuis une touche.",
+      "summary": "Live viewer count and chat messages",
+      "summary_fr": "Spectateurs du direct et messages dans le chat",
+      "category": "streaming",
+      "uuid": "com.novydeck.youtube",
+      "actions": [
+        {
+          "name": "Live Viewers",
+          "name_fr": "Spectateurs du direct",
+          "description": "Shows how many people are watching your live stream.",
+          "description_fr": "Affiche combien de personnes regardent votre direct.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/actions/live-viewers.png"
+        },
+        {
+          "name": "Send to Chat",
+          "name_fr": "Envoyer dans le chat",
+          "description": "Sends your message to the live chat.",
+          "description_fr": "Envoie votre message dans le chat du direct.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/actions/send-to-chat.png"
+        }
+      ],
+      "tags": [
+        "youtube",
+        "live",
+        "chat",
+        "streaming"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.youtube.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; free personal Google Cloud project with YouTube Data API v3 (desktop OAuth)",
+      "requires_fr": "Windows 10+ ; votre projet Google Cloud gratuit avec YouTube Data API v3 (OAuth de bureau)",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.4.0/com.novydeck.youtube.streamDeckPlugin",
+      "sha256": "95bc1875e90cb537f5166e0921da4582bda45f9fdd6ba717f89b735fc83c3194",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.youtube.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/en/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/en/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/en/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/en/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/en/steps.jpg"
+      ],
+      "highlights": [
+        "Viewers refreshed every 15 seconds, with the last ten minutes as a curve",
+        "One key, one message: it only leaves when you press",
+        "Follows your current live stream by itself, or any link you paste",
+        "Sign-in encrypted by Windows on your PC, sent only to Google",
+        "New: checked against a simulated YouTube, not yet on a real live stream"
+      ],
+      "setup": [
+        "Create a project in Google Cloud and enable YouTube Data API v3.",
+        "Set the consent screen to External, then publish it In production.",
+        "Create a Desktop app OAuth client and download its JSON file.",
+        "In the key settings, choose the file and sign in with Google.",
+        "Write your message, or just place the viewers key."
+      ],
+      "highlights_fr": [
+        "Spectateurs relus toutes les 15 secondes, avec la courbe des dix dernières minutes",
+        "Une touche, un message : il ne part que si vous appuyez",
+        "Suit tout seul votre direct en cours, ou le lien que vous collez",
+        "Connexion chiffrée par Windows sur votre PC, envoyée seulement à Google",
+        "Nouveau : vérifié avec un YouTube simulé, pas encore sur un vrai direct"
+      ],
+      "setup_fr": [
+        "Créez un projet dans Google Cloud et activez YouTube Data API v3.",
+        "Réglez l'écran de consentement sur Externe, puis publiez-le En production.",
+        "Créez un client OAuth « Application de bureau » et téléchargez son fichier JSON.",
+        "Dans les réglages de la touche, choisissez le fichier et connectez-vous avec Google.",
+        "Écrivez votre message, ou posez simplement la touche des spectateurs."
+      ],
+      "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/banner.jpg",
+      "screenshots_fr": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/fr/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/fr/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/fr/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/fr/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/youtube/fr/steps.jpg"
+      ],
+      "captions_fr": [
+        "Vos spectateurs et vos messages prêts à partir (exemples)",
+        "La bulle s'anime pendant l'envoi, puis une coche confirme",
+        "Un message par touche, dans votre direct ou un autre",
+        "La connexion à votre compte, étape par étape",
+        "Un mot dans le chat, puis l'écran masqué"
+      ],
+      "captions": [
+        "Your viewers and your ready-made messages (samples)",
+        "The bubble moves while sending, then a check mark confirms",
+        "One message per key, in your live stream or another one",
+        "Connecting your account, step by step",
+        "A word in the chat, then a covered screen"
+      ]
     }
   ]
 }
