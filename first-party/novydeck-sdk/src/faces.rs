@@ -20,6 +20,7 @@ glyphs! {
     POWER = "Power"; PREVIOUS = "GoStart"; REFRESH = "Refresh"; STOP = "Square";
     STOPWATCH = "Stopwatch"; SUN = "SunOne"; USER = "User"; VOICE = "Voice";
     MUTE = "VolumeMute"; UNMUTE = "VolumeNotice"; LIGHTNING = "Lightning";
+    EYE = "PreviewOpen";
 }
 pub mod tints {
     use crate::face::Tint;
@@ -35,6 +36,7 @@ pub mod tints {
     pub const HOUSE: Tint = Tint::new([72, 152, 139], [36, 90, 115]);
     pub const WALLPAPER: Tint = Tint::new([111, 99, 218], [49, 68, 149]);
     pub const HOME: Tint = Tint::new([50, 168, 214], [28, 92, 150]);
+    pub const YOUTUBE: Tint = Tint::new([226, 62, 66], [126, 26, 54]);
     pub const ACTIVITY: Tint = Tint::new([41, 164, 172], [24, 84, 125]);
 }
 
@@ -285,9 +287,7 @@ pub fn reading(old: Option<&Reading>, new: &Reading, t: f32) -> Face {
     let mut face = Face::dark(tints::HOME);
     let t = ease_out(t);
     let light = |r: &Reading| if r.lit == Some(true) { 1.0 } else { 0.0 };
-    let lit = old.map_or(light(new), |old| {
-        light(old) + (light(new) - light(old)) * t
-    });
+    let lit = old.map_or(light(new), |old| light(old) + (light(new) - light(old)) * t);
     face.glow(MID, MID + 14.0, 78.0, AMBER, 0.42 * lit);
     let level = |r: &Reading| {
         let v = r.value.replace(',', ".").parse::<f32>().ok()?;
@@ -324,7 +324,13 @@ pub fn reading(old: Option<&Reading>, new: &Reading, t: f32) -> Face {
     }
     for (i, line) in name.iter().enumerate() {
         let y = if name.len() > 1 { 28.0 } else { 38.0 } + i as f32 * 20.0;
-        face.text_in(line, [MID, y, SIDE - 16.0], 17.0, mix(WHITE, MUTED, 0.6), 1.0);
+        face.text_in(
+            line,
+            [MID, y, SIDE - 16.0],
+            17.0,
+            mix(WHITE, MUTED, 0.6),
+            1.0,
+        );
     }
     face
 }
@@ -705,6 +711,111 @@ pub fn assistant(phrase: &str, state: Voice) -> Face {
         face.verdict(ok, [MID, y, size], ease_out(part(t, 0.25, 0.55)), shown);
     }
     let top = if lines.len() > 1 { 101.0 } else { 112.0 };
+    for (i, line) in lines.iter().enumerate() {
+        face.text(line, top + i as f32 * 21.0, 17.0, WHITE);
+    }
+    face
+}
+
+/// Spectateurs d'un direct. `pulse` va de 0 à 1 après chaque changement, puis la touche est fixe.
+pub fn viewers(count: Option<&str>, history: &[f32], pulse: f32) -> Face {
+    let tint = tints::YOUTUBE;
+    let mut face = Face::dark(tint);
+    let flash = 1.0 - ease_out(pulse);
+    face.glow(MID, MID, SIDE * 0.7, tint.top, 0.45 * flash);
+    let top = history.iter().copied().fold(1.0, f32::max);
+    if history.len() > 1 {
+        let step = SIDE / (history.len() - 1) as f32;
+        let line: Vec<_> = history
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (i as f32 * step, SIDE - 6.0 - v / top * 56.0))
+            .collect();
+        let mut area = line.clone();
+        area.extend([(SIDE, SIDE), (0.0, SIDE)]);
+        face.polygon(&area, tint.bright(), 0.14);
+        face.line(&line, 1.6, tint.bright(), 0.35);
+    }
+    let live = crate::tr("EN DIRECT", "LIVE");
+    let wide = Face::text_width(live, 14.0) + 32.0;
+    let left = MID - wide / 2.0;
+    face.rounded([left, 15.0, wide, 25.0], 12.5, tint.top, 1.0);
+    face.circle(left + 14.0, 27.5, 4.0 + 2.5 * flash, WHITE, 1.0);
+    face.text_in(live, [MID + 7.0, 32.5, wide], 14.0, WHITE, 1.0);
+    face.text_in(
+        count.unwrap_or("—"),
+        [MID, 91.0, SIDE - 20.0],
+        50.0,
+        WHITE,
+        1.0,
+    );
+    face.text_in(
+        crate::tr("spectateurs", "viewers"),
+        [MID, SIDE - 20.0, SIDE - 24.0],
+        16.0,
+        mix(WHITE, MUTED, 0.45),
+        1.0,
+    );
+    face
+}
+/// Aucun direct, ou quelque chose à régler : l'œil au repos et la raison en clair.
+pub fn viewers_off(reason: &str) -> Face {
+    let mut face = Face::dark(tints::YOUTUBE);
+    let lines = wrap(reason, 17.0, SIDE - 22.0, 2);
+    let eye = Glyph::png(glyphs::EYE);
+    face.glyph(&eye, [MID, 52.0, 60.0], 0.0, MUTED, 0.9);
+    let top = if lines.len() > 1 { 101.0 } else { 112.0 };
+    for (i, line) in lines.iter().enumerate() {
+        face.text(line, top + i as f32 * 21.0, 17.0, WHITE);
+    }
+    face
+}
+/// Message du chat : la bulle réfléchit pendant l'envoi, puis donne le résultat.
+pub fn chat(message: &str, state: Voice) -> Face {
+    let tint = tints::YOUTUBE;
+    let mut face = Face::dark(tint);
+    let lines = wrap(message, 17.0, SIDE - 22.0, 2);
+    let y = if lines.is_empty() { MID - 4.0 } else { 44.0 };
+    let hop = match state {
+        Voice::Done(t, true) => 6.0 * (1.0 - t).powi(2) * (t * 14.0).sin(),
+        _ => 0.0,
+    };
+    let y = y - hop;
+    face.glow(MID, y, 62.0, tint.top, 0.40);
+    face.polygon(
+        &[
+            (MID - 22.0, y + 16.0),
+            (MID - 24.0, y + 36.0),
+            (MID, y + 18.0),
+        ],
+        tint.top,
+        1.0,
+    );
+    face.rounded([MID - 38.0, y - 26.0, 76.0, 50.0], 17.0, tint.top, 1.0);
+    let verdict = match state {
+        Voice::Done(t, ok) => Some((t, ok, part(t, 0.0, 0.12) * (1.0 - part(t, 0.84, 1.0)))),
+        _ => None,
+    };
+    let dots = 1.0 - verdict.map_or(0.0, |(_, _, shown)| shown);
+    for i in 0..3 {
+        let n = i as f32;
+        let lift = match state {
+            Voice::Sending(t) => (t * 8.0 - n * 0.9).sin() * ease_in_out(t / 0.2),
+            _ => 0.0,
+        };
+        let x = MID + (n - 1.0) * 18.0;
+        face.circle(x, y - 1.0 - 6.0 * lift, 5.0, WHITE, dots);
+    }
+    if let Some((t, ok, shown)) = verdict {
+        let size = 40.0 * spring(part(t, 0.0, 0.5));
+        face.verdict(
+            ok,
+            [MID, y - 1.0, size],
+            ease_out(part(t, 0.12, 0.45)),
+            shown,
+        );
+    }
+    let top = if lines.len() > 1 { 103.0 } else { 114.0 };
     for (i, line) in lines.iter().enumerate() {
         face.text(line, top + i as f32 * 21.0, 17.0, WHITE);
     }

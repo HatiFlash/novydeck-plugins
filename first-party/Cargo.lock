@@ -1224,6 +1224,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "novydeck-youtube"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "novydeck-sdk",
+ "rand 0.8.8",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "url",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

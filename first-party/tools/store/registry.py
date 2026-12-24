@@ -1,6 +1,6 @@
 """Range les images fabriquées dans `screenshots/` et met à jour le catalogue.
 
-    python tools/store/registry.py DOSSIER_DES_IMAGES FACES_AGRANDIES
+    python tools/store/registry.py DOSSIER_DES_IMAGES FACES_AGRANDIES [clock,weather]
 
 Le dossier contient `<plugin>/<fr|en>/*.jpg` (make.py) et `<plugin>/banner.jpg` (banners.js) ;
 les faces donnent l'image de chaque action. Le catalogue doit ensuite être signé.
@@ -17,6 +17,7 @@ from scenes import PLUGINS, ident
 ROOT = Path(__file__).resolve().parents[2]
 URL = "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots"
 images, faces = Path(sys.argv[1]), Path(sys.argv[2])
+only = sys.argv[3].split(",") if len(sys.argv) > 3 else list(PLUGINS)
 # Face montrée pour une action absente de la scène principale.
 FACES = {"homeassistant.state": "state-sensor", "wallpaperengine.stop": "wallpaper-stop"}
 
@@ -38,9 +39,9 @@ def captions(plugin, lang):
 path = ROOT.parent / "registry.json"
 registry = json.loads(path.read_text("utf-8"))
 entries = {entry["id"]: entry for entry in registry["plugins"]}
-for name, plugin in PLUGINS.items():
+for name, plugin in ((n, PLUGINS[n]) for n in only):
     entry, target = entries[ident(name)], ROOT / "screenshots" / name
-    target.mkdir(exist_ok=True)
+    (target / "actions").mkdir(parents=True, exist_ok=True)
     shutil.copy2(images / name / "banner.jpg", target / "banner.jpg")
     entry["banner"] = f"{URL}/{name}/banner.jpg"
     for lang, code in enumerate(("fr", "en")):

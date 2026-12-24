@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>YouTube Live</title><link rel="stylesheet" href="inspector.css">
+<style>.state{display:flex;align-items:center;gap:9px;font-weight:600;margin:0 0 12px}.state i{width:10px;height:10px;border-radius:50%;background:#7c8699;flex:none}.on .state i{background:#34d385}.on .setup{display:none}.count{float:right;font-weight:400;color:#9aa3b5}#connect{background:#e23e42}[hidden]{display:none!important}</style>
+<h1 id="title"></h1>
+<section class="card" id="message-card"><div class="field"><label for="text"><span data-i18n="text"></span> <span class="count" id="count"></span></label><textarea id="text" rows="3" maxlength="200"></textarea><small data-i18n="textHelp"></small></div></section>
+<section class="card"><div class="field"><label for="video" data-i18n="video"></label><input id="video" maxlength="200" spellcheck="false" data-hint="videoHint"><small data-i18n="videoHelp"></small></div></section>
+<section class="card" id="account"><h2 data-i18n="account"></h2><div class="state"><i></i><span id="status" role="status"></span></div>
+<div class="setup"><ol><li><span data-i18n="s1"></span> <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a>.</li><li><span data-i18n="s2"></span> <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li><li><span data-i18n="s3"></span> <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener" data-i18n="s3link"></a>.</li><li><span data-i18n="s4"></span> <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener" data-i18n="s4link"></a>.</li><li data-i18n="s5"></li></ol>
+<input id="file" type="file" accept=".json,application/json" hidden><button id="choose" class="secondary" type="button" data-i18n="choose"></button><button id="connect" type="button" data-i18n="connect"></button></div>
+<button id="disconnect" class="secondary" type="button" data-i18n="disconnect" hidden></button><small data-i18n="private"></small></section>
+<div id="message" role="status"></div>
+<script>
+const copy={en:{viewers:'Live viewers',chat:'Send to chat',text:'Message',textHelp:'Sent under your name each time you press the key.',video:'Live stream',videoHint:'My current live stream',videoHelp:'Leave empty for your own live stream, or paste the link of another one.',account:'YouTube account',offline:'Not connected',online:'Connected',waiting:'Waiting for you in the browser…',s1:'Create a project in',s2:'Enable',s3:'Set up the consent screen as “External”, then publish it “In production”:',s3link:'Audience',s4:'Create a “Desktop app” client and download its JSON file:',s4link:'Clients',s5:'Choose that file here, then sign in. Google warns that the app is not verified: it is yours, so open “Advanced” to continue.',choose:'Choose the JSON file…',connect:'Sign in with Google',disconnect:'Disconnect',private:'Your sign-in is encrypted by Windows on this PC and goes only to Google. It is never saved in your profiles.',large:'File too large (64 KB at most).',saved:'Saved'},
+fr:{viewers:'Spectateurs du direct',chat:'Envoyer dans le chat',text:'Message',textHelp:'Envoyé sous votre nom à chaque appui sur la touche.',video:'Direct',videoHint:'Mon direct en cours',videoHelp:'Laissez vide pour votre propre direct, ou collez le lien d’un autre.',account:'Compte YouTube',offline:'Non connecté',online:'Connecté',waiting:'En attente dans votre navigateur…',s1:'Créez un projet dans',s2:'Activez',s3:'Réglez l’écran de consentement sur « Externe », puis publiez-le « En production » :',s3link:'Audience',s4:'Créez un client « Application de bureau » et téléchargez son fichier JSON :',s4link:'Clients',s5:'Choisissez ce fichier ici, puis connectez-vous. Google prévient que l’application n’est pas validée : c’est la vôtre, ouvrez « Paramètres avancés » pour continuer.',choose:'Choisir le fichier JSON…',connect:'Se connecter avec Google',disconnect:'Déconnecter',private:'Votre connexion est chiffrée par Windows sur ce PC et ne va qu’à Google. Elle n’est jamais enregistrée dans vos profils.',large:'Fichier trop grand (64 Ko maximum).',saved:'Enregistré'}};
+let ws,context,chat=false,settings={},lang='en',timer;const $=id=>document.getElementById(id);
+const say=text=>{$('message').textContent=text;clearTimeout(timer);};
+function count(){$('count').textContent=[...$('text').value].length+' / 200';}
+function translate(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=copy[lang][el.dataset.i18n]);$('video').placeholder=copy[lang].videoHint;$('title').textContent=copy[lang][chat?'chat':'viewers'];$('message-card').hidden=!chat;status({});}
+function status({connected=false,pending=false}){$('account').classList.toggle('on',connected);$('disconnect').hidden=!connected;$('status').textContent=copy[lang][connected?'online':pending?'waiting':'offline'];}
+function emit(type,extra={}){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({event:'sendToPlugin',context,payload:{type,...extra}}));}
+function fill(){$('text').value=settings.message||'';$('video').value=settings.video||'';count();}
+function connectElgatoStreamDeckSocket(port,uuid,registerEvent,info,actionInfo){
+try{lang=JSON.parse(info).application.language==='fr'?'fr':'en';}catch(_){}
+try{const a=JSON.parse(actionInfo);context=a.context;chat=a.action.endsWith('.chat');settings=a.payload?.settings||{};}catch(_){}
+translate();fill();ws=new WebSocket('ws://127.0.0.1:'+port);
+ws.onopen=()=>{ws.send(JSON.stringify({event:registerEvent,uuid}));emit('status');};
+ws.onmessage=e=>{let m;try{m=JSON.parse(e.data);}catch(_){return;}
+if(m.event==='didReceiveSettings'){settings=m.payload?.settings||{};if(!['text','video'].includes(document.activeElement?.id))fill();}
+if(m.event==='sendToPropertyInspector'){const p=m.payload||{};if(p.type==='status')status(p);if(p.type==='message')say(p.message);}};}
+function save(){settings={...settings,video:$('video').value.trim()};if(chat)settings.message=$('text').value;if(ws?.readyState===WebSocket.OPEN){ws.send(JSON.stringify({event:'setSettings',context,payload:settings}));say(copy[lang].saved);timer=setTimeout(()=>say(''),2000);}}
+$('text').addEventListener('input',count);$('text').addEventListener('change',save);$('video').addEventListener('change',save);
+$('choose').onclick=()=>$('file').click();
+$('file').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;if(file.size>65536){say(copy[lang].large);return;}emit('import',{json:await file.text()});});
+$('connect').onclick=()=>emit('connect');$('disconnect').onclick=()=>emit('disconnect');translate();
+</script></html>
