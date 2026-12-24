@@ -615,6 +615,10 @@ impl Smooth {
             over: Duration::from_millis(700),
         }
     }
+    /// Même glissement, plus court ou plus long : une mesure en direct doit arriver vite.
+    pub fn over(self, over: Duration) -> Self {
+        Self { over, ..self }
+    }
     pub fn set(&mut self, value: f32) {
         if (value - self.to).abs() > f32::EPSILON {
             *self = Self {

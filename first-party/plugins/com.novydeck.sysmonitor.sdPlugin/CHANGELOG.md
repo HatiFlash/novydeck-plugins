@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+- Live readings: twice a second instead of every two seconds, and the key settles on the exact value three times faster / Mesures en direct : deux lectures par seconde au lieu d'une toutes les deux secondes, et la touche arrive trois fois plus vite sur la valeur exacte.
+- GPU load no longer shows "unavailable" on PCs with many programs open: Windows then lists hundreds of GPU engines, more than the plugin accepted / La charge du GPU n'affiche plus « indisponible » quand beaucoup de programmes sont ouverts : Windows liste alors des centaines de moteurs GPU, plus que le plugin n'en acceptait.
+
 ## 1.1.0
 - Round gauges that glide between readings, with the recent curve behind them / Jauges rondes qui glissent d'une mesure à l'autre, avec la courbe récente en fond.
 - GPU load now counts programs started after the plugin / La charge du GPU compte aussi les programmes lancés après le plugin.

@@ -38,7 +38,7 @@ fn primary_luid() -> Option<(u32,u32)> {
 }
 fn engine_key(path:&str)->Option<((u32,u32),String)> {
     let path=path.to_ascii_lowercase();
-    let instance=path.split('(').nth(1)?.split(')').next()?;
+    let instance=path.split('(').nth(1).unwrap_or(&path).split(')').next()?;
     let luid=instance.split("luid_0x").nth(1)?;
     let (high,rest)=luid.split_once("_0x")?;
     let low=rest.split('_').next()?;
@@ -55,45 +55,40 @@ fn engine_usage<'a>(samples:impl IntoIterator<Item=(&'a ((u32,u32),String),f64)>
     }
     by_engine.values().copied().reduce(f64::max).map(|v|v.clamp(0.0,100.0))
 }
-/// Les compteurs listent les programmes lancés à l'ouverture : on les rouvre pour voir les nouveaux.
-const GPU_REOPEN: Duration = Duration::from_secs(15);
-struct GpuCounters { query: isize, counters: Vec<(isize,((u32,u32),String))>, primary:(u32,u32) }
+/// Un seul compteur groupé : Windows tient lui-même la liste des programmes à jour. Elle dépasse
+/// 65 536 caractères sur un PC chargé, et la lire chemin par chemin rendait la carte « indisponible ».
+struct GpuCounters { query: isize, counter: isize, primary:(u32,u32) }
 impl GpuCounters {
     fn open() -> Option<Self> {
         let primary=primary_luid()?;
         unsafe {
-            let path=wide("\\GPU Engine(*)\\Utilization Percentage"); let mut len=0;
-            let status=PdhExpandWildCardPathW(null(),path.as_ptr(),null_mut(),&mut len,0);
-            if status!=PDH_MORE_DATA || len==0 || len>65536 {return None}
-            let mut paths=vec![0u16;len as usize];
-            if PdhExpandWildCardPathW(null(),path.as_ptr(),paths.as_mut_ptr(),&mut len,0)!=0 {return None}
             let mut query=0;
             if PdhOpenQueryW(null(),0,&mut query)!=0 {return None}
-            let mut counters=Vec::new();
-            for part in paths.split(|c| *c==0).filter(|p| !p.is_empty()) {
-                let text=String::from_utf16_lossy(part);
-                if let Some(key)=engine_key(&text) {
-                    if key.0!=primary {continue}
-                    let mut p=part.to_vec();p.push(0);let mut counter=0;
-                    if PdhAddEnglishCounterW(query,p.as_ptr(),0,&mut counter)==0 { counters.push((counter,key)); }
-                }
-            }
-            if counters.is_empty() {PdhCloseQuery(query);return None}
+            let mut counters=Self {query,counter:0,primary};
+            let path=wide("\\GPU Engine(*)\\Utilization Percentage");
+            if PdhAddEnglishCounterW(query,path.as_ptr(),0,&mut counters.counter)!=0 {return None}
             PdhCollectQueryData(query);
-            Some(Self {query,counters,primary})
+            Some(counters)
         }
     }
     fn sample(&self)->Option<f64> {
-        unsafe {if PdhCollectQueryData(self.query)!=0{return None}
+        unsafe {
+            if PdhCollectQueryData(self.query)!=0{return None}
+            let (mut bytes,mut count)=(0,0);
+            if PdhGetFormattedCounterArrayW(self.counter,PDH_FMT_DOUBLE,&mut bytes,&mut count,null_mut())!=PDH_MORE_DATA {return None}
+            // Le tampon reçoit les éléments, puis leurs noms ; des u64 en garantissent l'alignement.
+            let mut buffer=vec![0u64;(bytes as usize).div_ceil(8)];
+            let items=buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+            if PdhGetFormattedCounterArrayW(self.counter,PDH_FMT_DOUBLE,&mut bytes,&mut count,items)!=0 {return None}
             let mut samples=Vec::new();
-            for (counter,key) in &self.counters {
-                let mut value: PDH_FMT_COUNTERVALUE=zeroed();
-                if PdhGetFormattedCounterValue(*counter,PDH_FMT_DOUBLE,null_mut(),&mut value)==0 &&
-                   (value.CStatus==PDH_CSTATUS_VALID_DATA || value.CStatus==PDH_CSTATUS_NEW_DATA) {
-                    samples.push((key,value.Anonymous.doubleValue));
-                }
+            for item in std::slice::from_raw_parts(items,count as usize) {
+                let value=&item.FmtValue;
+                if value.CStatus!=PDH_CSTATUS_VALID_DATA && value.CStatus!=PDH_CSTATUS_NEW_DATA {continue}
+                let length=(0..).take_while(|&i| *item.szName.add(i)!=0).count();
+                let name=String::from_utf16_lossy(std::slice::from_raw_parts(item.szName,length));
+                if let Some(key)=engine_key(&name) { samples.push((key,value.Anonymous.doubleValue)); }
             }
-            engine_usage(samples,self.primary)
+            engine_usage(samples.iter().map(|(key,value)|(key,*value)),self.primary)
         }
     }
 }
@@ -132,17 +127,22 @@ impl ThermalCounters {
     }
 }
 impl Drop for ThermalCounters {fn drop(&mut self){unsafe{PdhCloseQuery(self.query);} }}
-const HISTORY: usize = 24;
-const PERIOD: Duration = Duration::from_secs(2);
+/// Une demi-minute de courbe.
+const HISTORY: usize = 60;
+/// Deux fois plus vif que le Gestionnaire des tâches.
+const PERIOD: Duration = Duration::from_millis(500);
+/// Bien plus court que `PERIOD` : la touche affiche la valeur exacte avant la lecture suivante.
+const GLIDE: Duration = Duration::from_millis(200);
+fn smooth(value: f32) -> Smooth { Smooth::new(value).over(GLIDE) }
 /// Une mesure affichée : elle glisse d'une valeur à l'autre et garde sa courbe récente.
 struct Reading { known: bool, value: Smooth, history: Vec<f32> }
-impl Default for Reading { fn default() -> Self { Self { known: false, value: Smooth::new(0.0), history: Vec::new() } } }
+impl Default for Reading { fn default() -> Self { Self { known: false, value: smooth(0.0), history: Vec::new() } } }
 impl Reading {
     fn set(&mut self, value: Option<f32>) {
         self.known = value.is_some();
         let Some(value) = value else { self.history.clear(); return };
         // Un frémissement ne mérite pas une animation.
-        if (value - self.value.target()).abs() < 0.01 { self.value = Smooth::new(value); } else { self.value.set(value); }
+        if (value - self.value.target()).abs() < 0.01 { self.value = smooth(value); } else { self.value.set(value); }
         if self.history.len() == HISTORY { self.history.remove(0); }
         self.history.push(value);
     }
@@ -150,7 +150,7 @@ impl Reading {
 }
 #[derive(Default)] struct Monitor {
     contexts: HashMap<String,String>, last: Option<Instant>, previous: Option<(u64,u64)>,
-    gpu_counters: Option<(GpuCounters,Instant)>, thermal: Option<ThermalCounters>, nvml: Option<Option<nvml_wrapper::Nvml>>,
+    gpu_counters: Option<GpuCounters>, thermal: Option<ThermalCounters>, nvml: Option<Option<nvml_wrapper::Nvml>>,
     cpu: Reading, ram: Reading, gpu: Reading, cpu_heat: Reading, gpu_heat: Reading, used: f64,
     /// Une image reste à envoyer, même sans mouvement.
     dirty: bool,
@@ -158,13 +158,8 @@ impl Reading {
 impl Monitor {
     fn shows(&self, action: &str) -> bool { self.contexts.values().any(|a| a == action) }
     fn gpu_load(&mut self) -> Option<f64> {
-        if self.gpu_counters.as_ref().is_none_or(|(_, since)| since.elapsed() >= GPU_REOPEN) {
-            // Une charge se calcule entre deux relevés : le nouveau jeu répond au tour suivant.
-            let last = self.gpu_counters.take().and_then(|(old, _)| old.sample());
-            self.gpu_counters = GpuCounters::open().map(|counters| (counters, Instant::now()));
-            return last;
-        }
-        self.gpu_counters.as_ref().and_then(|(counters, _)| counters.sample())
+        if self.gpu_counters.is_none() { self.gpu_counters = GpuCounters::open(); }
+        self.gpu_counters.as_ref()?.sample()
     }
     fn gpu_temperature(&mut self) -> Option<f64> {
         // nvml.dll est chargée une seule fois ; sans carte NVIDIA, on n'insiste pas.
@@ -260,9 +255,17 @@ fn main(){if let Err(e)=novydeck_sdk::run(Monitor::default()){eprintln!("sysmoni
  #[test]fn formatting(){assert_eq!(ratio(None),None);assert_eq!(ratio(Some(f64::NAN)),None);assert_eq!(ratio(Some(105.0)),Some(1.0));assert_eq!(cpu_load((2,10),(3,20)),Some(90.0));
     assert_eq!(kelvin_to_celsius(273.15),Some(0.0));assert_eq!(kelvin_to_celsius(398.15),Some(125.0));
     assert_eq!(kelvin_to_celsius(0.0),None);assert_eq!(kelvin_to_celsius(f64::NAN),None);}
- #[test]fn a_lost_sensor_clears_its_curve(){let mut r=Reading::default();for i in 0..40{r.set(Some(i as f32/40.0));}
-    assert_eq!(r.history.len(),HISTORY);assert_eq!(r.shown(false),Some(39.0/40.0));r.set(None);assert_eq!(r.shown(false),None);assert!(r.history.is_empty());}
+ #[test]fn a_lost_sensor_clears_its_curve(){let mut r=Reading::default();for i in 0..100{r.set(Some(i as f32/100.0));}
+    assert_eq!(r.history.len(),HISTORY);assert_eq!(r.shown(false),Some(99.0/100.0));r.set(None);assert_eq!(r.shown(false),None);assert!(r.history.is_empty());}
+ #[test]fn a_reading_is_exact_before_the_next_one(){let mut r=Reading::default();r.set(Some(0.2));r.set(Some(0.9));
+    assert!(GLIDE<PERIOD/2);std::thread::sleep(GLIDE+Duration::from_millis(20));assert!(!r.value.moving());assert_eq!(r.shown(true),Some(0.9));}
  #[test]fn png(){let m=Monitor::default();for action in [CPU,RAM,GPU,TEMP]{assert!(m.draw(action,true).unwrap().png().unwrap().len()>100);}}
+ /// Lecture réelle, sur un PC doté d'une carte graphique : cargo test -- --ignored gpu_live
+ #[test]#[ignore]fn gpu_live(){
+     let gpu=GpuCounters::open().expect("compteurs GPU");
+     println!("carte {:X?}",gpu.primary);
+     for _ in 0..5 { std::thread::sleep(Duration::from_secs(1)); let start=Instant::now(); let load=gpu.sample(); println!("{load:?} en {:?}",start.elapsed()); assert!(load.is_some()); }
+ }
  #[test]fn gpu_engines(){
      let parse=|s|engine_key(s).unwrap();
      let a=parse("\\GPU Engine(pid_1_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D)\\Utilization Percentage");
