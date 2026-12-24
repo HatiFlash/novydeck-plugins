@@ -59,6 +59,7 @@ def google_home(lang):
 
 CITY = {"locationMode": "city", "city": "Paris", "unit": "c", "showCity": True, "refreshMinutes": 15}
 NIGHT = {"mode": "on", "look": "night"}
+HELLO = ("Merci d'être là !", "Thanks for being here!")
 
 PLUGINS = {
     "com.barraider.stopwatch": {
@@ -205,5 +206,17 @@ PLUGINS = {
                      ("forecast", {**CITY, "forecastDay": "tomorrow"}, None, ("Prévision pour aujourd'hui ou demain", "Forecast for today or tomorrow"))],
         "film": (("Des ciels vivants : pluie, neige, brouillard, éclairs, étoiles", "Living skies: rain, snow, fog, lightning, stars"),
                  [("weather-rain@6", ("Pluie", "Rain")), ("weather-snow@20", ("Neige", "Snow")), ("weather-fog@10", ("Brouillard", "Fog")), ("weather-storm@3", ("Orage", "Storm")), ("weather-night@12", ("Nuit claire", "Clear night"))], "sans ordre"),
+    },
+    "youtube": {
+        "tint": (226, 62, 66), "profile": ("Direct", "Live"),
+        "keys": [key("youtube", "viewers", "viewers"), key("youtube", "chat", "chat", {"message": HELLO}),
+                 key("youtube", "chat", "chat-links", {"message": ("Le Discord est en description", "Discord link is below")})],
+        "deck": ("Vos spectateurs et vos messages prêts à partir (exemples)", "Your viewers and your ready-made messages (samples)"),
+        "settings": [("chat", {"message": HELLO}, lambda lang: [{"type": "status", "connected": True}], ("Un message par touche, dans votre direct ou un autre", "One message per key, in your live stream or another one")),
+                     ("viewers", {}, None, ("La connexion à votre compte, étape par étape", "Connecting your account, step by step"), 90)],
+        "film": (("La bulle s'anime pendant l'envoi, puis une coche confirme", "The bubble moves while sending, then a check mark confirms"),
+                 [("chat", ("Au repos", "Idle")), ("chat-send@10", ("Envoi", "Sending")), ("chat-send@34", ("Envoyé", "Sent"))]),
+        "steps": (("Un mot dans le chat, puis l'écran masqué", "A word in the chat, then a covered screen"),
+                  [do("youtube", "chat", {"message": ("Je reviens dans 5 minutes", "Back in 5 minutes")}), wait(500), do("oledsaver", "saver", {"mode": "on"})]),
     },
 }

@@ -1,0 +1,16 @@
+{
+  "Name": "NovyDeck YouTube Live",
+  "Description": "Live viewer count and chat messages / Spectateurs du direct et messages dans le chat",
+  "Author": "NovyDeck",
+  "Version": "1.0.0",
+  "SDKVersion": 2,
+  "CodePathWin": "bin/novydeck-youtube.exe",
+  "Icon": "images/plugin-icon",
+  "URL": "https://github.com/HatiFlash/novydeck-plugins",
+  "OS": [{"Platform":"windows","MinimumVersion":"10"}],
+  "Software": {"MinimumVersion":"6.0"},
+  "Actions": [
+    {"UUID":"com.novydeck.youtube.viewers", "Name":"Live Viewers", "Tooltip":"Live viewer count / Spectateurs du direct", "Icon":"images/viewers-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/viewers"}]},
+    {"UUID":"com.novydeck.youtube.chat", "Name":"Send to Chat", "Tooltip":"Send a message to the live chat / Envoyer un message dans le chat", "Icon":"images/chat-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/chat"}]}
+  ]
+}

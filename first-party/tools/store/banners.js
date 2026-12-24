@@ -1,11 +1,11 @@
 // Bannières du carrousel : les vraies touches du plugin, en grand, sur leur propre lumière.
-// Usage : node banners.js <faces agrandies> <dossier de sortie> <gros plans de make.py>
+// Usage : node banners.js <faces agrandies> <dossier de sortie> <gros plans de make.py> [plugins]
 // Les faces viennent de `render-previews` compilé avec `--features large`.
 const { chromium } = require('playwright');
 const { existsSync, mkdirSync, readFileSync } = require('fs');
 const path = require('path');
 
-const [faces, out, closeups] = process.argv.slice(2);
+const [faces, out, closeups, only] = process.argv.slice(2);
 // La première touche est la vedette ; les suivantes l'entourent.
 const BANNERS = {
   clock: ['timer', 'clock', 'stopwatch', 'timer-end', 'clock-date'],
@@ -21,6 +21,7 @@ const BANNERS = {
   wallpaperengine: ['wallpaper', 'wallpaper-playlist', 'wallpaper-pause', 'wallpaper-next', 'wallpaper-mute'],
   pcactivity: ['activity', 'activity-game', 'activity-away'],
   'com.barraider.stopwatch': ['com.barraider.stopwatch-1', 'com.barraider.stopwatch-2', 'com.barraider.stopwatch-0'],
+  youtube: ['viewers', 'chat-send@34', 'chat', 'viewers-off', 'chat-links'],
   weather: ['weather-sun', 'weather-storm', 'weather-night', 'weather-snow', 'weather-rain'],
 };
 // Centre, taille et recul de chaque touche ; la vedette d'abord.
@@ -52,7 +53,7 @@ const page = (names) => `<style>
 </style><div class="light"></div><div class="shade"></div>${names.map(key).join('')}`;
 (async () => {
   const browser = await chromium.launch();
-  await Promise.all(Object.entries(BANNERS).map(async ([id, names]) => {
+  await Promise.all(Object.entries(BANNERS).filter(([id]) => !only || only.split(',').includes(id)).map(async ([id, names]) => {
     const tab = await browser.newPage({ viewport: { width: 1920, height: 640 } });
     await tab.setContent(page(names));
     const folder = path.join(out, id);

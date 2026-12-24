@@ -274,6 +274,31 @@ fn main() -> Result<(), String> {
     out.film("lights-off", 1.0, 0.95, |t| {
         faces::lights(1.0 - (t / 0.6).min(1.0), 0.0, tr("Éteindre", "Lights off"))
     })?;
+    // Affluence d'exemple, jamais présentée comme une mesure.
+    let crowd: Vec<f32> = (0..24)
+        .map(|i| 90.0 + i as f32 * 1.6 + 9.0 * (i as f32 * 0.7).sin())
+        .collect();
+    out.film("viewers", 0.9, 0.85, |t| {
+        let count = 121 + (7.0 * novydeck_sdk::face::ease_in_out(t / 0.7)) as u32;
+        faces::viewers(Some(&count.to_string()), &crowd, t / 0.8)
+    })?;
+    out.film("viewers-off", 0.1, 0.0, |_| {
+        faces::viewers_off(tr("Pas de direct", "Not live"))
+    })?;
+    let hello = tr("Merci d'être là !", "Thanks for being here!");
+    out.film("chat", 0.1, 0.0, |_| faces::chat(hello, Voice::Rest))?;
+    out.film("chat-links", 0.1, 0.0, |_| {
+        let text = tr("Le Discord est en description", "Discord link is below");
+        faces::chat(text, Voice::Rest)
+    })?;
+    out.film("chat-send", 2.6, 0.55, |t| {
+        let state = if t < 1.2 {
+            Voice::Sending(t)
+        } else {
+            Voice::Done((t - 1.2) / 1.3, true)
+        };
+        faces::chat(hello, state)
+    })?;
     out.film("assistant", 0.1, 0.0, |_| {
         faces::assistant(tr("Allume le salon", "Turn on the lounge"), Voice::Rest)
     })?;
@@ -293,10 +318,7 @@ fn main() -> Result<(), String> {
     };
     let salon = tr("Température du salon", "Living room temperature");
     let warm = |v| reading(salon, v, "°C", None);
-    let (before, after) = (
-        warm(tr("21,3", "21.3")),
-        warm(tr("21,5", "21.5")),
-    );
+    let (before, after) = (warm(tr("21,3", "21.3")), warm(tr("21,5", "21.5")));
     out.film("state-sensor", 0.6, 0.6, |t| {
         faces::reading(Some(&before), &after, (t / 0.45).min(1.0))
     })?;

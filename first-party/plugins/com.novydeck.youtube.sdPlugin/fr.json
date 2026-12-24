@@ -1,0 +1,12 @@
+{
+  "Name": "NovyDeck YouTube Live",
+  "Description": "Le nombre de spectateurs de votre direct et vos messages dans le chat, depuis une touche.",
+  "com.novydeck.youtube.viewers": {
+    "Name": "Spectateurs du direct",
+    "Tooltip": "Affiche combien de personnes regardent votre direct."
+  },
+  "com.novydeck.youtube.chat": {
+    "Name": "Envoyer dans le chat",
+    "Tooltip": "Envoie votre message dans le chat du direct."
+  }
+}

@@ -21,6 +21,7 @@ IMAGES = {
     "googlehome": {"control": "Home"},
     "wallpaperengine": {"wallpaper": "Picture", "playlist": "MusicMenu", "next": "GoEnd", "profile": "User", "pause": "Pause", "play": "Play", "stop": "Square", "mute": "VolumeMute", "unmute": "VolumeNotice"},
     "weather": {"current": "SunOne", "forecast": "Cloudy"},
+    "youtube": {"viewers": "PreviewOpen", "chat": "Message"},
 }
 ON, OFF = ("ON", (22, 128, 74)), ("OFF", (178, 30, 42))
 # Key images carrying a state badge; the library never shows them.
@@ -40,6 +41,7 @@ COLORS = {
     "googlehome": ((76, 160, 142), (32, 83, 112)),
     "wallpaperengine": ((119, 103, 227), (42, 64, 141)),
     "weather": ((56, 152, 236), (25, 68, 138)),
+    "youtube": ((226, 62, 66), (126, 26, 54)),
 }
 SCALE = 4
 
@@ -118,6 +120,13 @@ def logo(name, size):
         d.ellipse((p(50), p(48), p(96), p(94)), fill=white)
         d.ellipse((p(78), p(67), p(112), p(101)), fill=white)
         d.rounded_rectangle((p(46), p(78), p(98), p(101)), radius=p(8), fill=white)
+    elif name == "youtube":
+        # A chat bubble on air; not YouTube's own mark.
+        d.rounded_rectangle((p(26), p(32), p(118), p(94)), radius=p(18), outline=white, width=stroke)
+        d.polygon([(p(44), p(90)), (p(44), p(117)), (p(74), p(90))], fill=white)
+        d.ellipse((p(64), p(55), p(80), p(71)), fill=white)
+        d.arc((p(48), p(39), p(96), p(87)), 130, 230, fill=white, width=p(6))
+        d.arc((p(48), p(39), p(96), p(87)), 310, 50, fill=white, width=p(6))
     else:
         d.rounded_rectangle((p(51), p(32), p(93), p(83)), radius=p(20), fill=white)
         d.arc((p(38), p(44), p(106), p(100)), 0, 180, fill=white, width=p(7))
