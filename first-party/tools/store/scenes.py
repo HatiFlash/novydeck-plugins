@@ -61,13 +61,6 @@ CITY = {"locationMode": "city", "city": "Paris", "unit": "c", "showCity": True, 
 NIGHT = {"mode": "on", "look": "night"}
 
 PLUGINS = {
-    "com.elgato.cpu": {
-        "tint": (70, 140, 220), "profile": ("Bureau", "Desk"), "settings": [],
-        "keys": [other("com.elgato.cpu", "com.elgato.cpu.cpu", "37%")],
-        "deck": ("La charge du processeur, mise à jour chaque seconde (valeur d'exemple)", "The processor load, updated every second (sample value)"),
-        "film": (("Le texte suit la charge du processeur", "The text follows the processor load"),
-                 [("5%", ("Au repos", "Idle")), ("37%", ("En travail", "Working")), ("92%", ("Forte charge", "Heavy load"))], "sans ordre"),
-    },
     "com.barraider.stopwatch": {
         "tint": (90, 120, 160), "profile": ("Bureau", "Desk"), "settings": [],
         "keys": [other("com.barraider.stopwatch", "com.barraider.stopwatch", "00:04:12")],

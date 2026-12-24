@@ -8,4 +8,4 @@ Everything here comes from the real plugins and the real NovyDeck window; values
 - `<plugin>/actions/*.png`: the face each action draws on its key.
 
 Action pictograms: [IconPark](https://github.com/bytedance/IconPark), Copyright ByteDance, Apache License 2.0.
-The keys of the Elgato CPU (MIT) and BarRaider Stopwatch plugins show the image shipped by their authors.
+The key of the BarRaider Stopwatch plugin shows the image shipped by its author.

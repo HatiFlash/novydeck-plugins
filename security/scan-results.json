@@ -172,31 +172,6 @@
       "unpacked_bytes": 7373266
     },
     {
-      "id": "com.elgato.cpu",
-      "version": "1.2",
-      "sha256": "582c03fa2c5118e4a083c5b32d411cede07383668d8f4be4c9f131a13a417276",
-      "date": "2026-12-24T09:02:03.149834+00:00",
-      "defender": "clean",
-      "findings": [
-        {
-          "severity": "info",
-          "rule": "native_binary",
-          "file": "com.elgato.cpu.sdPlugin/cpu.exe",
-          "detail": "Executable/DLL present; Authenticode: NotSigned|"
-        },
-        {
-          "severity": "info",
-          "rule": "missing_license",
-          "file": "",
-          "detail": "No license file in the archive"
-        }
-      ],
-      "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 467547,
-      "unpacked_bytes": 1122096
-    },
-    {
       "id": "com.barraider.stopwatch",
       "version": "1.1",
       "sha256": "f7551a2b535c1956849c491369b1d85f4b9891edcd1ce759fbcc6fdc24c5f1dc",
