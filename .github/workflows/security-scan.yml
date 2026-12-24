@@ -23,7 +23,22 @@ jobs:
           python-version: '3.12'
       - name: Update Defender signatures
         shell: pwsh
-        run: Update-MpSignature -ErrorAction Stop
+        # Update-MpSignature échoue par moments sur les machines GitHub (« remote procedure call failed ») :
+        # plusieurs essais, puis des signatures de deux jours au plus sont exigées.
+        run: |
+          $start = @{ Name = 'WinDefend'; ErrorAction = 'Continue' }
+          for ($try = 1; $try -le 5; $try++) {
+            Get-Service WinDefend | Format-Table Status, StartType
+            Start-Service @start
+            try { Update-MpSignature -ErrorAction Stop; break } catch { Write-Host "Update-MpSignature $try : $_" }
+            & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate -MMPC
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 15
+          }
+          $status = Get-MpComputerStatus -ErrorAction Stop
+          $status | Format-List AMRunningMode, AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, AntivirusSignatureAge
+          if (-not $status.AMServiceEnabled -or $status.AntivirusSignatureAge -gt 2) { throw 'Defender indisponible ou signatures trop anciennes' }
+          exit 0
       - name: Inspect registered archives
         id: scan
         shell: pwsh
