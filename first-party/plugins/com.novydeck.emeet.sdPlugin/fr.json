@@ -1,0 +1,24 @@
+{
+  "Name": "NovyDeck Caméra EMEET",
+  "Description": "Changez d'objectif, réglez l'image et le voyant de votre webcam EMEET, ou rendez l'image noire, depuis vos touches.",
+  "com.novydeck.emeet.lens": {
+    "Name": "Changer d'objectif",
+    "Tooltip": "Passe du grand angle au téléobjectif."
+  },
+  "com.novydeck.emeet.adjust": {
+    "Name": "Régler l'image",
+    "Tooltip": "Luminosité, saturation, balance des blancs, exposition…"
+  },
+  "com.novydeck.emeet.light": {
+    "Name": "Couleur du voyant",
+    "Tooltip": "Change la couleur de la lumière de la caméra, ou l'éteint."
+  },
+  "com.novydeck.emeet.cut": {
+    "Name": "Image noire",
+    "Tooltip": "Rend l'image noire, puis la remet comme avant. Le micro reste actif."
+  },
+  "com.novydeck.emeet.reset": {
+    "Name": "Image d'origine",
+    "Tooltip": "Remet tous les réglages d'image à leur valeur d'origine."
+  }
+}

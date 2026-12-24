@@ -22,6 +22,7 @@ const BANNERS = {
   pcactivity: ['activity', 'activity-game', 'activity-away'],
   'com.barraider.stopwatch': ['com.barraider.stopwatch-1', 'com.barraider.stopwatch-2', 'com.barraider.stopwatch-0'],
   youtube: ['viewers', 'chat-send@34', 'chat', 'viewers-off', 'chat-links'],
+  emeet: ['camera-tele', 'camera-brighter', 'camera-light-pink', 'camera-black', 'camera-light'],
   weather: ['weather-sun', 'weather-storm', 'weather-night', 'weather-snow', 'weather-rain'],
 };
 // Centre, taille et recul de chaque touche ; la vedette d'abord.

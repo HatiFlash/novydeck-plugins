@@ -57,6 +57,7 @@ def google_home(lang):
          "devices": [{"id": str(i), "name": name[lang]} for i, name in enumerate(names)]}]}]
 
 
+CAMERA = {"type": "camera", "name": "EMEET SmartCam C60E 4K Dual", "level": {"min": 2300, "max": 7500, "normal": 5000, "canAuto": True}}
 CITY = {"locationMode": "city", "city": "Paris", "unit": "c", "showCity": True, "refreshMinutes": 15}
 NIGHT = {"mode": "on", "look": "night"}
 HELLO = ("Merci d'être là !", "Thanks for being here!")
@@ -218,5 +219,20 @@ PLUGINS = {
                  [("chat", ("Au repos", "Idle")), ("chat-send@10", ("Envoi", "Sending")), ("chat-send@34", ("Envoyé", "Sent"))]),
         "steps": (("Un mot dans le chat, puis l'écran masqué", "A word in the chat, then a covered screen"),
                   [do("youtube", "chat", {"message": ("Je reviens dans 5 minutes", "Back in 5 minutes")}), wait(500), do("oledsaver", "saver", {"mode": "on"})]),
+    },
+    "emeet": {
+        "tint": (0, 176, 206), "profile": ("Caméra", "Camera"),
+        "keys": [key("emeet", "lens", "camera-lens"), key("emeet", "adjust", "camera-brighter", {"control": "brightness", "change": "up"}),
+                 key("emeet", "adjust", "camera-darker", {"control": "brightness", "change": "down"}), key("emeet", "light", "camera-light", {"color": "#00ddff"}),
+                 key("emeet", "cut", "camera-cut"), key("emeet", "adjust", "camera-saturation", {"control": "saturation", "change": "up"}),
+                 key("emeet", "adjust", "camera-warmth", {"control": "white", "change": "up"}), key("emeet", "adjust", "camera-focus", {"control": "focus", "change": "auto"}),
+                 key("emeet", "reset", "camera-reset")],
+        "deck": ("Objectif, image, voyant : votre caméra sur vos touches", "Lens, image, light: your camera on your keys"),
+        "settings": [("adjust", {"control": "white", "change": "up", "step": 5}, lambda lang: [CAMERA], ("Dix réglages : augmenter, diminuer, fixer ou automatique", "Ten settings: raise, lower, set or automatic")),
+                     ("light", {"mode": "cycle", "colors": ["#00ddff", "#ff2896", "#ff6a00"]}, lambda lang: [CAMERA], ("Vos couleurs de voyant, à tour de rôle", "Your light colours, in turn"))],
+        "film": (("L'anneau passe d'un objectif à l'autre", "The ring moves from one lens to the other"),
+                 [("camera-lens", ("Grand angle", "Wide")), ("camera-lens@5", ("Changement", "Switching")), ("camera-tele", ("Téléobjectif", "Telephoto"))]),
+        "steps": (("Une ambiance en un appui : objectif, chaleur, voyant", "A mood in one press: lens, warmth, light"),
+                  [do("emeet", "lens", {"lens": "tele"}), do("emeet", "adjust", {"control": "white", "change": "set", "value": 30}), do("emeet", "light", {"mode": "set", "color": "#ff6a00"})]),
     },
 }

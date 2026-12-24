@@ -1,0 +1,19 @@
+{
+  "Name": "NovyDeck EMEET Camera",
+  "Description": "Lens, image settings, light and black image of an EMEET webcam / Objectif, image, voyant et image noire d'une webcam EMEET",
+  "Author": "NovyDeck",
+  "Version": "1.0.0",
+  "SDKVersion": 2,
+  "CodePathWin": "bin/novydeck-emeet.exe",
+  "Icon": "images/plugin-icon",
+  "URL": "https://github.com/HatiFlash/novydeck-plugins",
+  "OS": [{"Platform":"windows","MinimumVersion":"10"}],
+  "Software": {"MinimumVersion":"6.0"},
+  "Actions": [
+    {"UUID":"com.novydeck.emeet.lens", "Name":"Switch Lens", "Tooltip":"Wide or telephoto lens / Grand angle ou téléobjectif", "Icon":"images/lens-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/lens"}]},
+    {"UUID":"com.novydeck.emeet.adjust", "Name":"Image Setting", "Tooltip":"Brightness, saturation, white balance… / Luminosité, saturation, balance des blancs…", "Icon":"images/adjust-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/adjust"}]},
+    {"UUID":"com.novydeck.emeet.light", "Name":"Light Colour", "Tooltip":"Colour of the camera light / Couleur du voyant", "Icon":"images/light-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/light"}]},
+    {"UUID":"com.novydeck.emeet.cut", "Name":"Black Image", "Tooltip":"Turn the picture black, then bring it back / Rendre l'image noire, puis la retrouver", "Icon":"images/cut-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/cut"}]},
+    {"UUID":"com.novydeck.emeet.reset", "Name":"Default Image", "Tooltip":"All image settings back to default / Tous les réglages d'image d'origine", "Icon":"images/reset-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/reset"}]}
+  ]
+}

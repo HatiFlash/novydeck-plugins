@@ -20,7 +20,9 @@ glyphs! {
     POWER = "Power"; PREVIOUS = "GoStart"; REFRESH = "Refresh"; STOP = "Square";
     STOPWATCH = "Stopwatch"; SUN = "SunOne"; USER = "User"; VOICE = "Voice";
     MUTE = "VolumeMute"; UNMUTE = "VolumeNotice"; LIGHTNING = "Lightning";
-    EYE = "PreviewOpen";
+    EYE = "PreviewOpen"; BRIGHTNESS = "Brightness"; CONTRAST = "Contrast"; SATURATION = "ColorFilter";
+    WARMTH = "Thermometer"; EXPOSURE = "Camera"; SHARPNESS = "Diamond"; CURVES = "ChartLine";
+    PALETTE = "Platte"; FOCUS = "Focus"; UNDO = "Undo"; WEBCAM = "MonitorCamera";
 }
 pub mod tints {
     use crate::face::Tint;
@@ -37,6 +39,7 @@ pub mod tints {
     pub const WALLPAPER: Tint = Tint::new([111, 99, 218], [49, 68, 149]);
     pub const HOME: Tint = Tint::new([50, 168, 214], [28, 92, 150]);
     pub const YOUTUBE: Tint = Tint::new([226, 62, 66], [126, 26, 54]);
+    pub const CAMERA: Tint = Tint::new([0, 176, 206], [10, 74, 124]);
     pub const ACTIVITY: Tint = Tint::new([41, 164, 172], [24, 84, 125]);
 }
 
@@ -770,6 +773,114 @@ pub fn viewers_off(reason: &str) -> Face {
     }
     face
 }
+/// Ce que fait une touche de réglage : son signe se lit d'un coup d'œil.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    Up,
+    Down,
+    /// Une valeur choisie, l'automatique ou la valeur d'origine.
+    Fixed,
+}
+/// Réglage d'une caméra : pictogramme, valeur et barre. `share` de 0 à 1 ; `auto` la met en retrait.
+pub fn dial(glyph: &[u8], label: &str, value: &str, share: f32, auto: bool, turn: Turn) -> Face {
+    let tint = tints::CAMERA;
+    let mut face = Face::dark(tint);
+    let glyph = Glyph::png(glyph);
+    let at = if turn == Turn::Fixed { MID } else { 44.0 };
+    face.glyph(&glyph, [at, 37.0, 44.0], 0.0, WHITE, 1.0);
+    if turn != Turn::Fixed {
+        face.circle(100.0, 37.0, 19.0, tint.top, 1.0);
+        face.rounded([90.0, 34.5, 20.0, 5.0], 2.5, WHITE, 1.0);
+        if turn == Turn::Up {
+            face.rounded([97.5, 27.0, 5.0, 20.0], 2.5, WHITE, 1.0);
+        }
+    }
+    face.text_in(value, [MID, 90.0, SIDE - 26.0], 32.0, WHITE, 1.0);
+    let long = SIDE - 32.0;
+    let filled = share.clamp(0.0, 1.0) * long;
+    face.rounded([16.0, 100.0, long, 8.0], 4.0, WHITE, 0.12);
+    let ink = if auto { MUTED } else { tint.bright() };
+    face.rounded([16.0, 100.0, filled.max(8.0), 8.0], 4.0, ink, 1.0);
+    if !auto {
+        face.glow(16.0 + filled, 104.0, 14.0, ink, 0.6);
+    }
+    face.text_in(
+        label,
+        [MID, 129.0, SIDE - 16.0],
+        16.0,
+        mix(WHITE, MUTED, 0.45),
+        1.0,
+    );
+    face
+}
+/// Caméra à deux objectifs : l'anneau passe du grand angle (0) au téléobjectif (1).
+pub fn lenses(tele: f32, label: &str) -> Face {
+    let tint = tints::CAMERA;
+    let mut face = Face::dark(tint);
+    face.rounded([14.0, 24.0, SIDE - 28.0, 74.0], 37.0, WHITE, 0.10);
+    let (wide, long) = (50.0, 94.0);
+    for (x, on) in [(wide, 1.0 - tele), (long, tele)] {
+        face.glow(x, 61.0, 34.0, tint.top, 0.55 * on);
+        face.circle(x, 61.0, 16.0, mix([70, 80, 100], WHITE, on), 1.0);
+        face.circle(x, 61.0, 11.0, [14, 20, 32], 1.0);
+        face.circle(x, 61.0, 5.0, mix([70, 80, 100], tint.bright(), on), 1.0);
+    }
+    let ring = [wide + (long - wide) * tele, 61.0, 22.5];
+    face.arc(ring, 0.0, 360.0, 4.0, tint.bright(), 1.0);
+    face.text(label, SIDE - 17.0, 18.0, WHITE);
+    face
+}
+/// Voyant d'une caméra dans sa vraie couleur ; noir, il est éteint.
+pub fn camera_light(rgb: Rgb, label: &str) -> Face {
+    let mut face = Face::dark(tints::CAMERA);
+    let power = f32::from(rgb.into_iter().max().unwrap_or(0)) / 255.0;
+    face.glow(MID, 58.0, 74.0, rgb, 0.6 * power);
+    face.arc(
+        [MID, 58.0, 33.0],
+        0.0,
+        360.0,
+        13.0,
+        mix([70, 80, 100], rgb, power),
+        1.0,
+    );
+    let glyph = Glyph::png(glyphs::WEBCAM);
+    let ink = mix(MUTED, WHITE, power);
+    face.glyph(&glyph, [MID, 58.0, 34.0], 0.0, ink, 1.0);
+    face.text(label, SIDE - 17.0, 18.0, ink);
+    face
+}
+/// Image d'une caméra : visible (0) ou noire (1). La barre se trace sur la caméra.
+pub fn camera_cut(cut: f32, label: &str) -> Face {
+    let mut face = Face::tile(tints::CAMERA);
+    face.blend(&Face::tile(Tint::new([214, 48, 58], [112, 18, 34])), cut);
+    let glyph = Glyph::png(glyphs::WEBCAM);
+    face.glyph(&glyph, [MID, 58.0, 74.0], 0.0, WHITE, 1.0 - 0.25 * cut);
+    if cut > 0.0 {
+        let end = |v: f32| v + 76.0 * cut;
+        let slash = [(34.0, 20.0), (end(34.0), end(20.0))];
+        face.line(&slash, 15.0, [140, 26, 40], 1.0);
+        face.line(&slash, 7.0, WHITE, 1.0);
+    }
+    face.text(label, SIDE - 15.0, 18.0, WHITE);
+    face
+}
+/// Caméra absente, ou réglage qu'elle n'a pas : la raison en clair.
+pub fn camera_off(reason: &str) -> Face {
+    let mut face = Face::dark(tints::CAMERA);
+    let lines = wrap(reason, 17.0, SIDE - 22.0, 2);
+    face.glyph(
+        &Glyph::png(glyphs::WEBCAM),
+        [MID, 52.0, 58.0],
+        0.0,
+        MUTED,
+        0.9,
+    );
+    let top = if lines.len() > 1 { 101.0 } else { 112.0 };
+    for (i, line) in lines.iter().enumerate() {
+        face.text(line, top + i as f32 * 21.0, 17.0, WHITE);
+    }
+    face
+}
 /// Message du chat : la bulle réfléchit pendant l'envoi, puis donne le résultat.
 pub fn chat(message: &str, state: Voice) -> Face {
     let tint = tints::YOUTUBE;
@@ -1134,6 +1245,17 @@ mod tests {
             .map(|(a, b)| a.abs_diff(*b))
             .max();
         assert!(gap.unwrap() <= 3, "saut de {gap:?} en fin de boucle");
+    }
+    #[test]
+    fn a_camera_key_tells_its_state_apart() {
+        assert!(differs(&lenses(0.0, ""), &lenses(1.0, "")));
+        assert!(differs(&camera_cut(0.0, ""), &camera_cut(1.0, "")));
+        assert!(differs(
+            &camera_light([0; 3], ""),
+            &camera_light([0, 221, 255], "")
+        ));
+        let turn = |turn| dial(glyphs::BRIGHTNESS, "", "50 %", 0.5, false, turn);
+        assert!(differs(&turn(Turn::Up), &turn(Turn::Down)));
     }
     #[test]
     fn every_sky_moves_and_keeps_its_value_readable() {

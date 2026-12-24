@@ -1,8 +1,8 @@
 //! Dessine les touches des plugins, image par image, avec le code des plugins eux-mêmes.
 //! Usage : render-previews [dossier] ; une image fixe par touche, plus la suite de chaque animation.
 use novydeck_sdk::{
-    face::{command, Face, Glyph, Motion},
-    faces::{self, glyphs, tints, Sky, Voice},
+    face::{command, ease_in_out, Face, Glyph, Motion},
+    faces::{self, glyphs, tints, Sky, Turn, Voice},
     tr,
 };
 use std::{fs, path::PathBuf};
@@ -396,5 +396,99 @@ fn main() -> Result<(), String> {
     ] {
         out.film(name, 0.1, 0.0, |_| faces::assistant(phrase, Voice::Rest))?;
     }
+    let half = |t: f32| (t / 0.5).min(1.0);
+    let (wide, tele) = (tr("Grand angle", "Wide"), tr("Téléobjectif", "Telephoto"));
+    out.film("camera-lens", 1.4, 0.0, |t| {
+        faces::lenses(ease_in_out(t / 0.5), if t > 0.25 { tele } else { wide })
+    })?;
+    out.film("camera-tele", 0.1, 0.0, |_| faces::lenses(1.0, tele))?;
+    for (name, glyph, label, value, share, auto, turn) in [
+        (
+            "camera-brighter",
+            glyphs::BRIGHTNESS,
+            tr("Luminosité", "Brightness"),
+            "60 %",
+            0.6,
+            false,
+            Turn::Up,
+        ),
+        (
+            "camera-darker",
+            glyphs::BRIGHTNESS,
+            tr("Luminosité", "Brightness"),
+            "40 %",
+            0.4,
+            false,
+            Turn::Down,
+        ),
+        (
+            "camera-saturation",
+            glyphs::SATURATION,
+            "Saturation",
+            "55 %",
+            0.55,
+            false,
+            Turn::Up,
+        ),
+        (
+            "camera-warmth",
+            glyphs::WARMTH,
+            tr("Bal. des blancs", "White balance"),
+            "5000 K",
+            0.52,
+            false,
+            Turn::Up,
+        ),
+        (
+            "camera-auto",
+            glyphs::EXPOSURE,
+            tr("Exposition", "Exposure"),
+            "Auto",
+            0.67,
+            true,
+            Turn::Fixed,
+        ),
+        (
+            "camera-focus",
+            glyphs::FOCUS,
+            tr("Mise au point", "Focus"),
+            "Auto",
+            0.4,
+            true,
+            Turn::Fixed,
+        ),
+    ] {
+        out.film(name, 0.1, 0.0, |_| {
+            faces::dial(glyph, label, value, share, auto, turn)
+        })?;
+    }
+    out.film("camera-light", 0.1, 0.0, |_| {
+        faces::camera_light([0, 221, 255], tr("Voyant", "Light"))
+    })?;
+    out.film("camera-light-pink", 0.1, 0.0, |_| {
+        faces::camera_light([255, 40, 150], tr("Voyant", "Light"))
+    })?;
+    out.film("camera-light-off", 0.1, 0.0, |_| {
+        faces::camera_light([0; 3], tr("Éteint", "Off"))
+    })?;
+    out.film("camera-cut", 1.4, 0.0, |t| {
+        faces::camera_cut(
+            ease_in_out(half(t)),
+            if t > 0.25 {
+                tr("Image noire", "Black image")
+            } else {
+                tr("À l'image", "On camera")
+            },
+        )
+    })?;
+    out.film("camera-black", 0.1, 0.0, |_| {
+        faces::camera_cut(1.0, tr("Image noire", "Black image"))
+    })?;
+    out.film("camera-reset", 0.1, 0.0, |_| {
+        command(tints::CAMERA, &Glyph::png(glyphs::UNDO), Motion::Spin, None)
+    })?;
+    out.film("camera-off", 0.1, 0.0, |_| {
+        faces::camera_off(tr("Caméra débranchée", "Camera unplugged"))
+    })?;
     Ok(())
 }

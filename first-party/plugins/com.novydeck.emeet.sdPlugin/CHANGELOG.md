@@ -1,0 +1,8 @@
+# Changelog
+
+## 1.0.0
+- Switch lens: wide or telephoto, on dual-lens cameras / Changer d'objectif : grand angle ou téléobjectif, sur les caméras à deux objectifs.
+- Image setting: ten settings to raise, lower, set, leave on automatic or put back to default; hold the key to keep going / Régler l'image : dix réglages à augmenter, diminuer, fixer, laisser en automatique ou remettre d'origine ; touche maintenue pour continuer.
+- Light colour: one colour, on/off, or your own colours in turn / Couleur du voyant : une couleur, allumer et éteindre, ou vos couleurs à tour de rôle.
+- Black image: the picture turns black, then comes back exactly as it was / Image noire : l'image devient noire, puis revient exactement comme avant.
+- Default image / Image d'origine.

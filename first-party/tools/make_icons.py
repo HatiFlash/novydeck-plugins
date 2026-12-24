@@ -22,6 +22,7 @@ IMAGES = {
     "wallpaperengine": {"wallpaper": "Picture", "playlist": "MusicMenu", "next": "GoEnd", "profile": "User", "pause": "Pause", "play": "Play", "stop": "Square", "mute": "VolumeMute", "unmute": "VolumeNotice"},
     "weather": {"current": "SunOne", "forecast": "Cloudy"},
     "youtube": {"viewers": "PreviewOpen", "chat": "Message"},
+    "emeet": {"lens": "ReverseLens", "adjust": "Brightness", "light": "Platte", "cut": "MonitorCamera", "reset": "Undo"},
 }
 ON, OFF = ("ON", (22, 128, 74)), ("OFF", (178, 30, 42))
 # Key images carrying a state badge; the library never shows them.
@@ -42,6 +43,7 @@ COLORS = {
     "wallpaperengine": ((119, 103, 227), (42, 64, 141)),
     "weather": ((56, 152, 236), (25, 68, 138)),
     "youtube": ((226, 62, 66), (126, 26, 54)),
+    "emeet": ((0, 176, 206), (10, 74, 124)),
 }
 SCALE = 4
 
@@ -127,6 +129,13 @@ def logo(name, size):
         d.ellipse((p(64), p(55), p(80), p(71)), fill=white)
         d.arc((p(48), p(39), p(96), p(87)), 130, 230, fill=white, width=p(6))
         d.arc((p(48), p(39), p(96), p(87)), 310, 50, fill=white, width=p(6))
+    elif name == "emeet":
+        # A webcam with two lenses; not EMEET's own mark.
+        d.rounded_rectangle((p(24), p(38), p(120), p(90)), radius=p(26), outline=white, width=stroke)
+        for x, r in ((54, 11), (90, 11)):
+            d.ellipse((p(x - r), p(64 - r), p(x + r), p(64 + r)), fill=white)
+        d.line((p(72), p(90), p(72), p(108)), fill=white, width=stroke)
+        d.line((p(50), p(111), p(94), p(111)), fill=white, width=stroke)
     else:
         d.rounded_rectangle((p(51), p(32), p(93), p(83)), radius=p(20), fill=white)
         d.arc((p(38), p(44), p(106), p(100)), 0, 180, fill=white, width=p(7))

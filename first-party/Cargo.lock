@@ -1089,6 +1089,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "novydeck-emeet"
+version = "1.0.0"
+dependencies = [
+ "novydeck-sdk",
+ "serde_json",
+ "windows",
+]
+
+[[package]]
 name = "novydeck-googleassistant"
 version = "1.0.4"
 dependencies = [
