@@ -1402,6 +1402,121 @@
         "Connecting your account, step by step",
         "A word in the chat, then a covered screen"
       ]
+    },
+    {
+      "id": "com.novydeck.emeet",
+      "name": "NovyDeck EMEET Camera",
+      "author": "NovyDeck",
+      "version": "1.0.0",
+      "description": "Switch lens, adjust the image and the light of your EMEET webcam, or turn the picture black, from a key.",
+      "description_fr": "Changez d'objectif, réglez l'image et le voyant de votre webcam EMEET, ou rendez l'image noire, depuis une touche.",
+      "summary": "Lens, image, light and black image of an EMEET webcam",
+      "summary_fr": "Objectif, image, voyant et image noire d'une webcam EMEET",
+      "category": "streaming",
+      "uuid": "com.novydeck.emeet",
+      "actions": [
+        {
+          "name": "Switch Lens",
+          "name_fr": "Changer d'objectif",
+          "description": "Goes from the wide lens to the telephoto one.",
+          "description_fr": "Passe du grand angle au téléobjectif.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/actions/switch-lens.png"
+        },
+        {
+          "name": "Image Setting",
+          "name_fr": "Régler l'image",
+          "description": "Brightness, saturation, white balance, exposure and more.",
+          "description_fr": "Luminosité, saturation, balance des blancs, exposition et plus.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/actions/image-setting.png"
+        },
+        {
+          "name": "Light Colour",
+          "name_fr": "Couleur du voyant",
+          "description": "Changes the colour of the camera light, or turns it off.",
+          "description_fr": "Change la couleur de la lumière de la caméra, ou l'éteint.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/actions/light-colour.png"
+        },
+        {
+          "name": "Black Image",
+          "name_fr": "Image noire",
+          "description": "Turns the picture black, then brings it back. The microphone stays on.",
+          "description_fr": "Rend l'image noire, puis la remet comme avant. Le micro reste actif.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/actions/black-image.png"
+        },
+        {
+          "name": "Default Image",
+          "name_fr": "Image d'origine",
+          "description": "Puts all image settings back to default.",
+          "description_fr": "Remet tous les réglages d'image à leur valeur d'origine.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/actions/default-image.png"
+        }
+      ],
+      "tags": [
+        "emeet",
+        "webcam",
+        "camera",
+        "streaming"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.emeet.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; an EMEET webcam (tried on the SmartCam C60E 4K Dual)",
+      "requires_fr": "Windows 10+ ; une webcam EMEET (essayé sur la SmartCam C60E 4K Dual)",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.5.0/com.novydeck.emeet.streamDeckPlugin",
+      "sha256": "e03e0a9e5caaeae37d2bb6a50dc7f3a3a103ff2dd40ae364a338f66d4e29e2ee",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.emeet.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/en/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/en/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/en/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/en/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/en/steps.jpg"
+      ],
+      "highlights": [
+        "Wide or telephoto lens in one press, on dual-lens cameras",
+        "Ten image settings; hold the key to keep going",
+        "The keys show the camera's real values",
+        "Works with EMEET Studio open or closed",
+        "Black image is not a privacy shutter: the camera keeps running and its microphone stays on"
+      ],
+      "setup": [
+        "Plug in your EMEET camera.",
+        "Place a key, then choose what it does in its settings."
+      ],
+      "highlights_fr": [
+        "Grand angle ou téléobjectif en un appui, sur les caméras à deux objectifs",
+        "Dix réglages d'image ; touche maintenue pour continuer",
+        "Les touches montrent les vraies valeurs de la caméra",
+        "Fonctionne avec EMEET Studio ouvert ou fermé",
+        "L'image noire n'est pas un cache : la caméra continue de tourner et son micro reste actif"
+      ],
+      "setup_fr": [
+        "Branchez votre caméra EMEET.",
+        "Posez une touche, puis choisissez ce qu'elle fait dans ses réglages."
+      ],
+      "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/banner.jpg",
+      "screenshots_fr": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/fr/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/fr/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/fr/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/fr/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/fr/steps.jpg"
+      ],
+      "captions_fr": [
+        "Objectif, image, voyant : votre caméra sur vos touches",
+        "L'anneau passe d'un objectif à l'autre",
+        "Dix réglages : augmenter, diminuer, fixer ou automatique",
+        "Vos couleurs de voyant, à tour de rôle",
+        "Une ambiance en un appui : objectif, chaleur, voyant"
+      ],
+      "captions": [
+        "Lens, image, light: your camera on your keys",
+        "The ring moves from one lens to the other",
+        "Ten settings: raise, lower, set or automatic",
+        "Your light colours, in turn",
+        "A mood in one press: lens, warmth, light"
+      ]
     }
   ]
 }
