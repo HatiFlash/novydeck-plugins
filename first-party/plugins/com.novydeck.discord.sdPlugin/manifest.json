@@ -1,0 +1,26 @@
+{
+  "Name": "NovyDeck Discord",
+  "Description": "Microphone, headset, channels and volume of Discord / Micro, casque, salons et volume de Discord",
+  "Author": "NovyDeck",
+  "Version": "1.0.0",
+  "SDKVersion": 2,
+  "CodePathWin": "bin/novydeck-discord.exe",
+  "Icon": "images/plugin-icon",
+  "URL": "https://github.com/HatiFlash/novydeck-plugins",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.0"
+  },
+  "Actions": [
+    {"UUID": "com.novydeck.discord.mute", "Name": "Microphone", "Tooltip": "Mute, unmute or talk while held / Couper, rouvrir ou parler en maintenant", "Icon": "images/mute-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/mute"}]},
+    {"UUID": "com.novydeck.discord.deafen", "Name": "Headset", "Tooltip": "Deafen or hear again / Couper ou rouvrir le casque", "Icon": "images/deafen-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/deafen"}]},
+    {"UUID": "com.novydeck.discord.channel", "Name": "Channel", "Tooltip": "Join a voice channel or open a text one / Rejoindre un salon vocal ou ouvrir un salon texte", "Icon": "images/channel-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/channel"}]},
+    {"UUID": "com.novydeck.discord.leave", "Name": "Hang Up", "Tooltip": "Leave the voice channel / Quitter le salon vocal", "Icon": "images/leave-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/leave"}]},
+    {"UUID": "com.novydeck.discord.volume", "Name": "Volume", "Tooltip": "Discord sound or microphone volume / Volume de Discord ou du micro", "Icon": "images/volume-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/volume"}]}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "Name": "NovyDeck NVIDIA",
+  "Description": "NVIDIA Broadcast effects, instant replay, recording, overlay and statistics / Effets NVIDIA Broadcast, relecture instantanée, enregistrement, overlay et statistiques",
+  "Author": "NovyDeck",
+  "Version": "1.0.0",
+  "SDKVersion": 2,
+  "CodePathWin": "bin/novydeck-nvidia.exe",
+  "Icon": "images/plugin-icon",
+  "URL": "https://github.com/HatiFlash/novydeck-plugins",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.0"
+  },
+  "Actions": [
+    {"UUID": "com.novydeck.nvidia.effect", "Name": "Broadcast Effect", "Tooltip": "Noise removal, blur, eye contact… / Bruit du micro, fond flou, regard caméra…", "Icon": "images/effect-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/effect"}]},
+    {"UUID": "com.novydeck.nvidia.level", "Name": "Broadcast Level", "Tooltip": "Strength of a Broadcast effect / Force d'un effet Broadcast", "Icon": "images/level-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/level"}]},
+    {"UUID": "com.novydeck.nvidia.replay", "Name": "Save Instant Replay", "Tooltip": "Save the last minutes of your game / Garder les dernières minutes de jeu", "Icon": "images/replay-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/replay"}]},
+    {"UUID": "com.novydeck.nvidia.record", "Name": "Record Video", "Tooltip": "Start or stop recording / Démarrer ou arrêter l'enregistrement", "Icon": "images/record-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/record"}]},
+    {"UUID": "com.novydeck.nvidia.screenshot", "Name": "Screenshot", "Tooltip": "Take a picture of your game / Prendre une photo du jeu", "Icon": "images/screenshot-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/screenshot"}]},
+    {"UUID": "com.novydeck.nvidia.overlay", "Name": "NVIDIA Overlay", "Tooltip": "Open or close the Alt+Z panel / Ouvrir ou fermer le panneau Alt+Z", "Icon": "images/overlay-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/overlay"}]},
+    {"UUID": "com.novydeck.nvidia.stats", "Name": "Statistics", "Tooltip": "Show or hide the Alt+R statistics / Afficher ou masquer les statistiques Alt+R", "Icon": "images/stats-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/stats"}]},
+    {"UUID": "com.novydeck.nvidia.tool", "Name": "Other NVIDIA Shortcut", "Tooltip": "Instant Replay on/off, photo mode, filters, microphone / Relecture, mode photo, filtres, micro", "Icon": "images/tool-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/tool"}]}
+  ]
+}

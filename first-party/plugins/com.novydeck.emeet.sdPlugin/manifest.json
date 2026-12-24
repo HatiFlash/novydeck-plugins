@@ -2,7 +2,7 @@
   "Name": "NovyDeck EMEET Camera",
   "Description": "Lens, image settings, light and black image of an EMEET webcam / Objectif, image, voyant et image noire d'une webcam EMEET",
   "Author": "NovyDeck",
-  "Version": "1.0.0",
+  "Version": "1.1.0",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-emeet.exe",
   "Icon": "images/plugin-icon",

@@ -1,0 +1,36 @@
+{
+  "Name": "NovyDeck NVIDIA",
+  "Description": "Effets NVIDIA Broadcast, relecture instantanée, enregistrement, overlay Alt+Z et statistiques Alt+R, depuis vos touches.",
+  "com.novydeck.nvidia.effect": {
+    "Name": "Effet Broadcast",
+    "Tooltip": "Allume ou éteint un effet de NVIDIA Broadcast ; la touche montre s'il est allumé."
+  },
+  "com.novydeck.nvidia.level": {
+    "Name": "Niveau Broadcast",
+    "Tooltip": "Augmente, diminue ou fixe la force d'un effet de NVIDIA Broadcast."
+  },
+  "com.novydeck.nvidia.replay": {
+    "Name": "Sauver la relecture",
+    "Tooltip": "Enregistre les dernières minutes de jeu (Alt+F10)."
+  },
+  "com.novydeck.nvidia.record": {
+    "Name": "Enregistrer une vidéo",
+    "Tooltip": "Démarre ou arrête l'enregistrement vidéo (Alt+F9)."
+  },
+  "com.novydeck.nvidia.screenshot": {
+    "Name": "Capture d'écran",
+    "Tooltip": "Prend une photo du jeu (Alt+F1)."
+  },
+  "com.novydeck.nvidia.overlay": {
+    "Name": "Overlay NVIDIA",
+    "Tooltip": "Ouvre ou ferme le panneau de capture NVIDIA (Alt+Z)."
+  },
+  "com.novydeck.nvidia.stats": {
+    "Name": "Statistiques",
+    "Tooltip": "Affiche ou masque les images par seconde, la carte graphique… (Alt+R)."
+  },
+  "com.novydeck.nvidia.tool": {
+    "Name": "Autre raccourci NVIDIA",
+    "Tooltip": "Relecture instantanée, mode photo, filtres de jeu, micro ou disposition des statistiques."
+  }
+}

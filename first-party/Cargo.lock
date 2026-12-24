@@ -1089,8 +1089,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "novydeck-emeet"
+name = "novydeck-discord"
 version = "1.0.0"
+dependencies = [
+ "novydeck-sdk",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "novydeck-emeet"
+version = "1.1.0"
 dependencies = [
  "novydeck-sdk",
  "serde_json",
@@ -1150,6 +1161,16 @@ dependencies = [
  "novydeck-sdk",
  "serde_json",
  "windows",
+]
+
+[[package]]
+name = "novydeck-nvidia"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "novydeck-sdk",
+ "serde_json",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1244,7 +1265,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "url",
- "windows-sys 0.59.0",
 ]
 
 [[package]]

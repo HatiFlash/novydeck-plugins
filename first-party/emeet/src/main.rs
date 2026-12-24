@@ -7,8 +7,9 @@ use engine::{Ask, Change, Light, Order, Tell, View};
 use light::Rgb;
 use novydeck_sdk::{
     commands::Commands,
-    face::{self, ease_out, mix, part, spring, Face, Motion, Press, Smooth, SIDE},
-    faces::{self, glyphs, tints, Turn},
+    face::{self, ease_out, mix, part, spring, Face, Press, Smooth, SIDE},
+    faces::{self, tints, Turn},
+    icon::{self, Icon, Play},
     tr, Client, Event, Plugin,
 };
 use serde_json::{json, Value};
@@ -83,19 +84,19 @@ fn order(action: &str, settings: &Value) -> Option<Order> {
         _ => return None,
     })
 }
-fn look(control: Control) -> (&'static [u8], &'static str) {
+fn look(control: Control) -> (&'static Icon, &'static str) {
     let name = SETTINGS.iter().find(|(_, c)| *c == control);
     match name.map_or("", |(name, _)| *name) {
-        "contrast" => (glyphs::CONTRAST, tr("Contraste", "Contrast")),
-        "saturation" => (glyphs::SATURATION, "Saturation"),
-        "white" => (glyphs::WARMTH, tr("Bal. des blancs", "White balance")),
-        "exposure" => (glyphs::EXPOSURE, tr("Exposition", "Exposure")),
-        "gain" => (glyphs::LIGHTNING, "Gain"),
-        "sharpness" => (glyphs::SHARPNESS, tr("Netteté", "Sharpness")),
-        "gamma" => (glyphs::CURVES, "Gamma"),
-        "hue" => (glyphs::PALETTE, tr("Teinte", "Hue")),
-        "focus" => (glyphs::FOCUS, tr("Mise au point", "Focus")),
-        _ => (glyphs::BRIGHTNESS, tr("Luminosité", "Brightness")),
+        "contrast" => (&icon::CONTRAST, tr("Contraste", "Contrast")),
+        "saturation" => (&icon::SATURATION, "Saturation"),
+        "white" => (&icon::THERMOMETER, tr("Bal. des blancs", "White balance")),
+        "exposure" => (&icon::SHUTTER, tr("Exposition", "Exposure")),
+        "gain" => (&icon::LIGHTNING, "Gain"),
+        "sharpness" => (&icon::DIAMOND, tr("Netteté", "Sharpness")),
+        "gamma" => (&icon::CURVE, "Gamma"),
+        "hue" => (&icon::PALETTE, tr("Teinte", "Hue")),
+        "focus" => (&icon::FOCUS, tr("Mise au point", "Focus")),
+        _ => (&icon::BRIGHTNESS, tr("Luminosité", "Brightness")),
     }
 }
 /// La valeur comme on la lit : kelvins, crans d'exposition, ou pour cent.
@@ -123,6 +124,7 @@ struct Key {
     /// Couleur d'avant, et avancée vers la nouvelle.
     color: Option<(Rgb, Rgb, Smooth)>,
     refused: Option<Press>,
+    play: Play,
     shown: Option<Shown>,
     /// La caméra a déjà répondu pour cette touche : rien n'est dessiné avant.
     known: bool,
@@ -139,6 +141,7 @@ impl Key {
             at: None,
             color: None,
             refused: None,
+            play: Play::start(),
             shown: None,
             known: false,
             dirty: true,
@@ -171,6 +174,7 @@ impl Key {
         }
         self.shown = shown;
         self.dirty = true;
+        self.play.again();
         let goal = match self.kind() {
             "lens" => view.tele().map(|on| f32::from(u8::from(on))),
             "cut" => view.cut().map(|on| f32::from(u8::from(on))),
@@ -200,6 +204,15 @@ impl Key {
         self.at.is_some_and(|at| at.moving())
             || self.color.is_some_and(|(_, _, t)| t.moving())
             || self.refused.is_some()
+            || self.play.moving()
+    }
+    /// Ce qui marche rejoue son icône de temps en temps ; image noire et voyant éteint restent calmes.
+    fn lively(&self) -> bool {
+        match self.kind() {
+            "light" => self.color.is_some_and(|(_, to, _)| to != [0; 3]),
+            "cut" => self.at.is_some_and(|at| at.target() < 0.5),
+            _ => self.at.is_some(),
+        }
     }
     fn draw(&self, view: &View) -> Face {
         let mut face = self.face(view);
@@ -214,10 +227,12 @@ impl Key {
         face
     }
     fn face(&self, view: &View) -> Face {
+        let play = self.play.now();
+        let camera = (tints::CAMERA, &icon::WEBCAM, play);
         if view.name.is_none() {
-            return faces::camera_off(tr("Caméra débranchée", "Camera unplugged"));
+            return faces::absent(camera, tr("Caméra débranchée", "Camera unplugged"));
         }
-        let missing = || faces::camera_off(tr("Absent sur cette caméra", "Not on this camera"));
+        let missing = || faces::absent(camera, tr("Absent sur cette caméra", "Not on this camera"));
         let at = self.at.map(|at| at.now());
         match (self.kind(), at) {
             ("lens", Some(at)) => faces::lenses(
@@ -227,8 +242,10 @@ impl Key {
                 } else {
                     tr("Grand angle", "Wide")
                 },
+                play,
             ),
-            ("cut", Some(at)) => faces::camera_cut(
+            ("cut", Some(at)) => faces::cut(
+                camera,
                 at,
                 if at > 0.5 {
                     tr("Image noire", "Black image")
@@ -246,9 +263,9 @@ impl Key {
                     Change::By(_) => Turn::Down,
                     _ => Turn::Fixed,
                 };
-                let (glyph, label) = look(control);
+                let (icon, label) = look(control);
                 faces::dial(
-                    glyph,
+                    (tints::CAMERA, icon, play),
                     label,
                     &reading(control, level, at),
                     at,
@@ -264,6 +281,7 @@ impl Key {
                     } else {
                         tr("Voyant", "Light")
                     },
+                    play,
                 ),
                 None => missing(),
             },
@@ -376,7 +394,7 @@ impl Plugin for Emeet {
             "willAppear" => {
                 let mut key = Key::new(event.action.clone(), event.settings().clone());
                 if key.kind() == "reset" {
-                    self.resets.show(&context, glyphs::UNDO, Motion::Spin);
+                    self.resets.show_icon(&context, &icon::UNDO);
                 }
                 key.update(&self.view);
                 self.keys.insert(context.clone(), key);
@@ -410,6 +428,7 @@ impl Plugin for Emeet {
             "keyDown" => {
                 if let Some(key) = self.keys.get_mut(&context) {
                     key.down = Some(Instant::now());
+                    key.play.again();
                     key.repeated = false;
                 }
             }
@@ -458,6 +477,9 @@ impl Plugin for Emeet {
             if key.refused.is_some_and(Press::done) {
                 key.refused = None;
                 key.dirty = true;
+            }
+            if key.lively() {
+                key.play.idle();
             }
             let moving = key.moving();
             if moving || std::mem::take(&mut key.dirty) {

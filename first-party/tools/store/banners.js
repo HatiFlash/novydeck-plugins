@@ -23,6 +23,8 @@ const BANNERS = {
   'com.barraider.stopwatch': ['com.barraider.stopwatch-1', 'com.barraider.stopwatch-2', 'com.barraider.stopwatch-0'],
   youtube: ['viewers', 'chat-send@34', 'chat', 'viewers-off', 'chat-links'],
   emeet: ['camera-tele', 'camera-brighter', 'camera-light-pink', 'camera-black', 'camera-light'],
+  nvidia: ['nvidia-noise', 'nvidia-more-blur', 'nvidia-replay', 'nvidia-eyes', 'nvidia-stats'],
+  discord: ['discord-muted', 'discord-louder', 'discord-voice', 'discord-hear', 'discord-leave'],
   weather: ['weather-sun', 'weather-storm', 'weather-night', 'weather-snow', 'weather-rain'],
 };
 // Centre, taille et recul de chaque touche ; la vedette d'abord.

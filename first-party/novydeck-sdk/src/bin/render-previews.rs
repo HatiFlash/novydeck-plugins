@@ -1,14 +1,20 @@
 //! Dessine les touches des plugins, image par image, avec le code des plugins eux-mêmes.
 //! Usage : render-previews [dossier] ; une image fixe par touche, plus la suite de chaque animation.
 use novydeck_sdk::{
-    face::{command, ease_in_out, Face, Glyph, Motion},
+    face::{command, command_icon, ease_in_out, Face, Glyph, Motion, PRESS},
     faces::{self, glyphs, tints, Sky, Turn, Voice},
+    icon::{self, PLAY},
     tr,
 };
 use std::{fs, path::PathBuf};
 
 /// Vingt images par seconde, comme sur le deck.
 const RATE: f32 = 20.0;
+/// Animation d'une icône, puis un court repos.
+const ICON: f32 = 1.6;
+fn play(t: f32) -> f32 {
+    (t / PLAY.as_secs_f32()).min(1.0)
+}
 struct Out(PathBuf);
 impl Out {
     /// Une animation de `seconds`, et son image de référence prise à l'instant `rest`.
@@ -399,13 +405,17 @@ fn main() -> Result<(), String> {
     let half = |t: f32| (t / 0.5).min(1.0);
     let (wide, tele) = (tr("Grand angle", "Wide"), tr("Téléobjectif", "Telephoto"));
     out.film("camera-lens", 1.4, 0.0, |t| {
-        faces::lenses(ease_in_out(t / 0.5), if t > 0.25 { tele } else { wide })
+        faces::lenses(
+            ease_in_out(t / 0.5),
+            if t > 0.25 { tele } else { wide },
+            play(t),
+        )
     })?;
-    out.film("camera-tele", 0.1, 0.0, |_| faces::lenses(1.0, tele))?;
-    for (name, glyph, label, value, share, auto, turn) in [
+    out.film("camera-tele", 0.1, 0.0, |_| faces::lenses(1.0, tele, 1.0))?;
+    for (name, icon, label, value, share, auto, turn) in [
         (
             "camera-brighter",
-            glyphs::BRIGHTNESS,
+            &icon::BRIGHTNESS,
             tr("Luminosité", "Brightness"),
             "60 %",
             0.6,
@@ -414,7 +424,7 @@ fn main() -> Result<(), String> {
         ),
         (
             "camera-darker",
-            glyphs::BRIGHTNESS,
+            &icon::BRIGHTNESS,
             tr("Luminosité", "Brightness"),
             "40 %",
             0.4,
@@ -423,7 +433,7 @@ fn main() -> Result<(), String> {
         ),
         (
             "camera-saturation",
-            glyphs::SATURATION,
+            &icon::SATURATION,
             "Saturation",
             "55 %",
             0.55,
@@ -432,7 +442,7 @@ fn main() -> Result<(), String> {
         ),
         (
             "camera-warmth",
-            glyphs::WARMTH,
+            &icon::THERMOMETER,
             tr("Bal. des blancs", "White balance"),
             "5000 K",
             0.52,
@@ -441,7 +451,7 @@ fn main() -> Result<(), String> {
         ),
         (
             "camera-auto",
-            glyphs::EXPOSURE,
+            &icon::SHUTTER,
             tr("Exposition", "Exposure"),
             "Auto",
             0.67,
@@ -450,7 +460,7 @@ fn main() -> Result<(), String> {
         ),
         (
             "camera-focus",
-            glyphs::FOCUS,
+            &icon::FOCUS,
             tr("Mise au point", "Focus"),
             "Auto",
             0.4,
@@ -458,21 +468,23 @@ fn main() -> Result<(), String> {
             Turn::Fixed,
         ),
     ] {
-        out.film(name, 0.1, 0.0, |_| {
-            faces::dial(glyph, label, value, share, auto, turn)
+        out.film(name, ICON, 0.0, |t| {
+            let look = (tints::CAMERA, icon, play(t));
+            faces::dial(look, label, value, share, auto, turn)
         })?;
     }
-    out.film("camera-light", 0.1, 0.0, |_| {
-        faces::camera_light([0, 221, 255], tr("Voyant", "Light"))
+    out.film("camera-light", ICON, 0.0, |t| {
+        faces::camera_light([0, 221, 255], tr("Voyant", "Light"), play(t))
     })?;
-    out.film("camera-light-pink", 0.1, 0.0, |_| {
-        faces::camera_light([255, 40, 150], tr("Voyant", "Light"))
+    out.film("camera-light-pink", ICON, 0.0, |t| {
+        faces::camera_light([255, 40, 150], tr("Voyant", "Light"), play(t))
     })?;
-    out.film("camera-light-off", 0.1, 0.0, |_| {
-        faces::camera_light([0; 3], tr("Éteint", "Off"))
+    out.film("camera-light-off", ICON, 0.0, |t| {
+        faces::camera_light([0; 3], tr("Éteint", "Off"), play(t))
     })?;
     out.film("camera-cut", 1.4, 0.0, |t| {
-        faces::camera_cut(
+        faces::cut(
+            (tints::CAMERA, &icon::WEBCAM, play(t)),
             ease_in_out(half(t)),
             if t > 0.25 {
                 tr("Image noire", "Black image")
@@ -482,13 +494,177 @@ fn main() -> Result<(), String> {
         )
     })?;
     out.film("camera-black", 0.1, 0.0, |_| {
-        faces::camera_cut(1.0, tr("Image noire", "Black image"))
+        faces::cut(
+            (tints::CAMERA, &icon::WEBCAM, 1.0),
+            1.0,
+            tr("Image noire", "Black image"),
+        )
     })?;
-    out.film("camera-reset", 0.1, 0.0, |_| {
-        command(tints::CAMERA, &Glyph::png(glyphs::UNDO), Motion::Spin, None)
+    let press = |t: f32| (0.0 < t && t < PRESS.as_secs_f32()).then(|| (t / 0.9, Some(true)));
+    out.film("camera-reset", ICON, 0.0, |t| {
+        command_icon(tints::CAMERA, &icon::UNDO, play(t), press(t))
     })?;
     out.film("camera-off", 0.1, 0.0, |_| {
-        faces::camera_off(tr("Caméra débranchée", "Camera unplugged"))
+        faces::absent(
+            (tints::CAMERA, &icon::WEBCAM, 1.0),
+            tr("Caméra débranchée", "Camera unplugged"),
+        )
     })?;
+    for (name, icon, label) in [
+        (
+            "nvidia-noise",
+            &icon::MICROPHONE,
+            tr("Bruit du micro", "Mic noise"),
+        ),
+        (
+            "nvidia-echo",
+            &icon::SOUNDWAVE,
+            tr("Écho du micro", "Mic echo"),
+        ),
+        (
+            "nvidia-voice",
+            &icon::SPEAK,
+            tr("Voix studio", "Studio voice"),
+        ),
+        (
+            "nvidia-others",
+            &icon::HEADSET,
+            tr("Bruit des autres", "Others' noise"),
+        ),
+        (
+            "nvidia-speaker",
+            &icon::SPEAKER,
+            tr("Écho des autres", "Others' echo"),
+        ),
+        ("nvidia-blur", &icon::PERSON, tr("Fond flou", "Blur")),
+        (
+            "nvidia-remove",
+            &icon::ERASER,
+            tr("Fond retiré", "No backdrop"),
+        ),
+        (
+            "nvidia-replace",
+            &icon::PICTURE,
+            tr("Fond remplacé", "New backdrop"),
+        ),
+        (
+            "nvidia-frame",
+            &icon::FOCUS,
+            tr("Cadrage auto", "Auto frame"),
+        ),
+        (
+            "nvidia-eyes",
+            &icon::EYES,
+            tr("Regard caméra", "Eye contact"),
+        ),
+        ("nvidia-key-light", &icon::SUN, tr("Éclairage", "Key light")),
+        ("nvidia-vignette", &icon::AUTOFOCUS, "Vignette"),
+        (
+            "nvidia-video",
+            &icon::WAND,
+            tr("Bruit vidéo", "Video noise"),
+        ),
+        (
+            "nvidia-film",
+            &icon::FILM,
+            tr("Images en plus", "More frames"),
+        ),
+    ] {
+        out.film(name, ICON, 0.0, |t| {
+            faces::switch((tints::NVIDIA, icon, play(t)), 1.0, label)
+        })?;
+    }
+    let blur = tr("Fond flou", "Blur");
+    let person = |t| (tints::NVIDIA, &icon::PERSON, play(t));
+    out.film("nvidia-switch", 2.0, 0.0, |t| {
+        let lit = ease_in_out(t / 0.26);
+        faces::switch(
+            (tints::NVIDIA, &icon::EYES, play(t)),
+            lit,
+            tr("Regard caméra", "Eye contact"),
+        )
+    })?;
+    out.film("nvidia-more-blur", ICON, 0.0, |t| {
+        faces::dial(person(t), blur, "60 %", 0.6, false, Turn::Up)
+    })?;
+    out.film("nvidia-less-blur", ICON, 0.0, |t| {
+        faces::dial(person(t), blur, "40 %", 0.4, false, Turn::Down)
+    })?;
+    for (name, icon) in [
+        ("nvidia-replay", &icon::REPLAY),
+        ("nvidia-instant", &icon::HISTORY),
+        ("nvidia-record", &icon::RECORD),
+        ("nvidia-screenshot", &icon::SCREENSHOT),
+        ("nvidia-overlay", &icon::LAYERS),
+        ("nvidia-stats", &icon::STATS),
+        ("nvidia-layout", &icon::DASHBOARD),
+        ("nvidia-photo", &icon::SHUTTER),
+        ("nvidia-filters", &icon::FILTER),
+    ] {
+        out.film(name, ICON, 0.0, |t| {
+            command_icon(tints::NVIDIA, icon, play(t), press(t))
+        })?;
+    }
+    // Discord.
+    let discord = |icon, t| (tints::DISCORD, icon, play(t));
+    let (open, muted) = (tr("Micro ouvert", "Mic on"), tr("Micro coupé", "Muted"));
+    out.film("discord-mute", 1.6, 0.0, |t| {
+        let label = if t > 0.14 { muted } else { open };
+        faces::cut(discord(&icon::MICROPHONE, t), ease_in_out(t / 0.28), label)
+    })?;
+    out.film("discord-muted", 0.1, 0.0, |_| {
+        faces::cut(discord(&icon::MICROPHONE, 0.0), 1.0, muted)
+    })?;
+    out.film("discord-hear", ICON, 0.0, |t| {
+        let label = tr("Casque ouvert", "Hearing");
+        faces::cut(discord(&icon::HEADSET, t), 0.0, label)
+    })?;
+    for (name, icon, label) in [
+        (
+            "discord-voice",
+            &icon::PEOPLE,
+            tr("Salon vocal", "Voice room"),
+        ),
+        ("discord-text", &icon::MESSAGE, tr("général", "general")),
+    ] {
+        out.film(name, ICON, 0.0, |t| {
+            faces::switch(discord(icon, t), 1.0, label)
+        })?;
+    }
+    out.film("discord-leave", ICON, 0.0, |t| {
+        let red = novydeck_sdk::face::Tint::new([214, 48, 58], [112, 18, 34]);
+        let label = tr("Raccrocher", "Hang up");
+        faces::switch((red, &icon::HANGUP, play(t)), 1.0, label)
+    })?;
+    for (name, icon, label, value, share, turn) in [
+        (
+            "discord-louder",
+            &icon::SPEAKER,
+            "Discord",
+            "120 %",
+            0.6,
+            Turn::Up,
+        ),
+        (
+            "discord-quieter",
+            &icon::SPEAKER,
+            "Discord",
+            "80 %",
+            0.4,
+            Turn::Down,
+        ),
+        (
+            "discord-mic",
+            &icon::MICROPHONE,
+            tr("Micro", "Microphone"),
+            "80 %",
+            0.8,
+            Turn::Fixed,
+        ),
+    ] {
+        out.film(name, ICON, 0.0, |t| {
+            faces::dial(discord(icon, t), label, value, share, false, turn)
+        })?;
+    }
     Ok(())
 }

@@ -4,6 +4,7 @@ use crate::face::{
     ease_in_out, ease_out, mix, part, spring, Face, Glyph, Rgb, Tint, AMBER, GREEN, MUTED, RED,
     SIDE, WHITE,
 };
+use crate::icon::{self, Icon};
 use std::f32::consts::TAU;
 
 const MID: f32 = SIDE / 2.0;
@@ -20,9 +21,7 @@ glyphs! {
     POWER = "Power"; PREVIOUS = "GoStart"; REFRESH = "Refresh"; STOP = "Square";
     STOPWATCH = "Stopwatch"; SUN = "SunOne"; USER = "User"; VOICE = "Voice";
     MUTE = "VolumeMute"; UNMUTE = "VolumeNotice"; LIGHTNING = "Lightning";
-    EYE = "PreviewOpen"; BRIGHTNESS = "Brightness"; CONTRAST = "Contrast"; SATURATION = "ColorFilter";
-    WARMTH = "Thermometer"; EXPOSURE = "Camera"; SHARPNESS = "Diamond"; CURVES = "ChartLine";
-    PALETTE = "Platte"; FOCUS = "Focus"; UNDO = "Undo"; WEBCAM = "MonitorCamera";
+    EYE = "PreviewOpen";
 }
 pub mod tints {
     use crate::face::Tint;
@@ -40,6 +39,8 @@ pub mod tints {
     pub const HOME: Tint = Tint::new([50, 168, 214], [28, 92, 150]);
     pub const YOUTUBE: Tint = Tint::new([226, 62, 66], [126, 26, 54]);
     pub const CAMERA: Tint = Tint::new([0, 176, 206], [10, 74, 124]);
+    pub const NVIDIA: Tint = Tint::new([92, 158, 22], [26, 72, 34]);
+    pub const DISCORD: Tint = Tint::new([98, 110, 236], [50, 48, 138]);
     pub const ACTIVITY: Tint = Tint::new([41, 164, 172], [24, 84, 125]);
 }
 
@@ -773,6 +774,8 @@ pub fn viewers_off(reason: &str) -> Face {
     }
     face
 }
+/// Couleur, icône et instant de son animation (0 à 1, au repos aux deux bouts).
+pub type Look<'a> = (Tint, &'a Icon, f32);
 /// Ce que fait une touche de réglage : son signe se lit d'un coup d'œil.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
@@ -781,13 +784,18 @@ pub enum Turn {
     /// Une valeur choisie, l'automatique ou la valeur d'origine.
     Fixed,
 }
-/// Réglage d'une caméra : pictogramme, valeur et barre. `share` de 0 à 1 ; `auto` la met en retrait.
-pub fn dial(glyph: &[u8], label: &str, value: &str, share: f32, auto: bool, turn: Turn) -> Face {
-    let tint = tints::CAMERA;
+/// Réglage : pictogramme, valeur et barre. `share` de 0 à 1 ; `off` la met en retrait.
+pub fn dial(
+    (tint, icon, play): Look,
+    label: &str,
+    value: &str,
+    share: f32,
+    off: bool,
+    turn: Turn,
+) -> Face {
     let mut face = Face::dark(tint);
-    let glyph = Glyph::png(glyph);
     let at = if turn == Turn::Fixed { MID } else { 44.0 };
-    face.glyph(&glyph, [at, 37.0, 44.0], 0.0, WHITE, 1.0);
+    face.icon(icon, [at, 37.0, 44.0], WHITE, play);
     if turn != Turn::Fixed {
         face.circle(100.0, 37.0, 19.0, tint.top, 1.0);
         face.rounded([90.0, 34.5, 20.0, 5.0], 2.5, WHITE, 1.0);
@@ -799,9 +807,9 @@ pub fn dial(glyph: &[u8], label: &str, value: &str, share: f32, auto: bool, turn
     let long = SIDE - 32.0;
     let filled = share.clamp(0.0, 1.0) * long;
     face.rounded([16.0, 100.0, long, 8.0], 4.0, WHITE, 0.12);
-    let ink = if auto { MUTED } else { tint.bright() };
+    let ink = if off { MUTED } else { tint.bright() };
     face.rounded([16.0, 100.0, filled.max(8.0), 8.0], 4.0, ink, 1.0);
-    if !auto {
+    if !off {
         face.glow(16.0 + filled, 104.0, 14.0, ink, 0.6);
     }
     face.text_in(
@@ -814,7 +822,7 @@ pub fn dial(glyph: &[u8], label: &str, value: &str, share: f32, auto: bool, turn
     face
 }
 /// Caméra à deux objectifs : l'anneau passe du grand angle (0) au téléobjectif (1).
-pub fn lenses(tele: f32, label: &str) -> Face {
+pub fn lenses(tele: f32, label: &str, play: f32) -> Face {
     let tint = tints::CAMERA;
     let mut face = Face::dark(tint);
     face.rounded([14.0, 24.0, SIDE - 28.0, 74.0], 37.0, WHITE, 0.10);
@@ -823,7 +831,9 @@ pub fn lenses(tele: f32, label: &str) -> Face {
         face.glow(x, 61.0, 34.0, tint.top, 0.55 * on);
         face.circle(x, 61.0, 16.0, mix([70, 80, 100], WHITE, on), 1.0);
         face.circle(x, 61.0, 11.0, [14, 20, 32], 1.0);
-        face.circle(x, 61.0, 5.0, mix([70, 80, 100], tint.bright(), on), 1.0);
+        // L'objectif choisi fait le point : son iris s'ouvre et se referme.
+        let iris = 5.0 + 4.0 * on * (play * TAU).sin().abs() * (1.0 - play);
+        face.circle(x, 61.0, iris, mix([70, 80, 100], tint.bright(), on), 1.0);
     }
     let ring = [wide + (long - wide) * tele, 61.0, 22.5];
     face.arc(ring, 0.0, 360.0, 4.0, tint.bright(), 1.0);
@@ -831,7 +841,7 @@ pub fn lenses(tele: f32, label: &str) -> Face {
     face
 }
 /// Voyant d'une caméra dans sa vraie couleur ; noir, il est éteint.
-pub fn camera_light(rgb: Rgb, label: &str) -> Face {
+pub fn camera_light(rgb: Rgb, label: &str, play: f32) -> Face {
     let mut face = Face::dark(tints::CAMERA);
     let power = f32::from(rgb.into_iter().max().unwrap_or(0)) / 255.0;
     face.glow(MID, 58.0, 74.0, rgb, 0.6 * power);
@@ -843,18 +853,21 @@ pub fn camera_light(rgb: Rgb, label: &str) -> Face {
         mix([70, 80, 100], rgb, power),
         1.0,
     );
-    let glyph = Glyph::png(glyphs::WEBCAM);
+    // Un reflet fait le tour de l'anneau.
+    let shine = 0.75 * power * (play * TAU / 2.0).sin().max(0.0);
+    let turn = 360.0 * ease_in_out(play) - 35.0;
+    face.arc([MID, 58.0, 33.0], turn, 70.0, 5.0, WHITE, shine);
     let ink = mix(MUTED, WHITE, power);
-    face.glyph(&glyph, [MID, 58.0, 34.0], 0.0, ink, 1.0);
+    face.icon(&icon::WEBCAM, [MID, 58.0, 34.0], ink, play);
     face.text(label, SIDE - 17.0, 18.0, ink);
     face
 }
-/// Image d'une caméra : visible (0) ou noire (1). La barre se trace sur la caméra.
-pub fn camera_cut(cut: f32, label: &str) -> Face {
-    let mut face = Face::tile(tints::CAMERA);
+/// Caméra, micro ou casque : en marche (0) ou coupé (1). La barre se trace sur l'icône.
+pub fn cut((tint, icon, play): Look, cut: f32, label: &str) -> Face {
+    let mut face = Face::tile(tint);
     face.blend(&Face::tile(Tint::new([214, 48, 58], [112, 18, 34])), cut);
-    let glyph = Glyph::png(glyphs::WEBCAM);
-    face.glyph(&glyph, [MID, 58.0, 74.0], 0.0, WHITE, 1.0 - 0.25 * cut);
+    let ink = mix(WHITE, [240, 190, 196], cut);
+    face.icon(icon, [MID, 58.0, 74.0], ink, play);
     if cut > 0.0 {
         let end = |v: f32| v + 76.0 * cut;
         let slash = [(34.0, 20.0), (end(34.0), end(20.0))];
@@ -864,17 +877,27 @@ pub fn camera_cut(cut: f32, label: &str) -> Face {
     face.text(label, SIDE - 15.0, 18.0, WHITE);
     face
 }
-/// Caméra absente, ou réglage qu'elle n'a pas : la raison en clair.
-pub fn camera_off(reason: &str) -> Face {
-    let mut face = Face::dark(tints::CAMERA);
+/// Fonction allumée (1) ou éteinte (0) : la touche prend sa couleur, l'icône s'éclaire.
+pub fn switch((tint, icon, play): Look, lit: f32, label: &str) -> Face {
+    let mut face = Face::dark(tint);
+    face.blend(&Face::tile(tint), lit);
+    let lines = wrap(label, 17.0, SIDE - 18.0, 2);
+    let y = if lines.len() > 1 { 47.0 } else { 56.0 };
+    face.glow(MID, y, 62.0, WHITE, 0.30 * lit);
+    let size = 58.0 + 6.0 * lit;
+    let ink = mix(MUTED, WHITE, lit);
+    face.icon(icon, [MID, y, size], ink, play);
+    let top = if lines.len() > 1 { 104.0 } else { 116.0 };
+    for (i, line) in lines.iter().enumerate() {
+        face.text(line, top + i as f32 * 21.0, 17.0, ink);
+    }
+    face
+}
+/// Rien à piloter pour l'instant : la raison en clair.
+pub fn absent((tint, icon, play): Look, reason: &str) -> Face {
+    let mut face = Face::dark(tint);
     let lines = wrap(reason, 17.0, SIDE - 22.0, 2);
-    face.glyph(
-        &Glyph::png(glyphs::WEBCAM),
-        [MID, 52.0, 58.0],
-        0.0,
-        MUTED,
-        0.9,
-    );
+    face.icon(icon, [MID, 52.0, 58.0], MUTED, play);
     let top = if lines.len() > 1 { 101.0 } else { 112.0 };
     for (i, line) in lines.iter().enumerate() {
         face.text(line, top + i as f32 * 21.0, 17.0, WHITE);
@@ -1248,13 +1271,15 @@ mod tests {
     }
     #[test]
     fn a_camera_key_tells_its_state_apart() {
-        assert!(differs(&lenses(0.0, ""), &lenses(1.0, "")));
-        assert!(differs(&camera_cut(0.0, ""), &camera_cut(1.0, "")));
+        assert!(differs(&lenses(0.0, "", 1.0), &lenses(1.0, "", 1.0)));
+        let mic = (tints::DISCORD, &icon::MICROPHONE, 1.0);
+        assert!(differs(&switch(mic, 0.0, ""), &switch(mic, 1.0, "")));
+        assert!(differs(&cut(mic, 0.0, ""), &cut(mic, 1.0, "")));
         assert!(differs(
-            &camera_light([0; 3], ""),
-            &camera_light([0, 221, 255], "")
+            &camera_light([0; 3], "", 1.0),
+            &camera_light([0, 221, 255], "", 1.0)
         ));
-        let turn = |turn| dial(glyphs::BRIGHTNESS, "", "50 %", 0.5, false, turn);
+        let turn = |turn| dial(mic, "", "50 %", 0.5, false, turn);
         assert!(differs(&turn(Turn::Up), &turn(Turn::Down)));
     }
     #[test]

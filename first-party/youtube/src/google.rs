@@ -1,24 +1,16 @@
 //! Connexion au compte Google : identifiant fourni par l'utilisateur, retour sur ce PC, PKCE,
 //! et secrets chiffrés par Windows pour sa session.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use novydeck_sdk::tr;
+use novydeck_sdk::{secret, tr};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    fs,
-    io::{ErrorKind, Read, Write},
+    io::{Read, Write},
     net::TcpListener,
-    path::PathBuf,
     thread,
     time::{Duration, Instant},
-};
-use windows_sys::Win32::{
-    Foundation::LocalFree,
-    Security::Cryptography::{
-        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
-    },
 };
 
 /// Le seul droit qui permette d'écrire dans le chat ; il couvre aussi la lecture du direct.
@@ -38,87 +30,21 @@ impl Secret {
     }
 }
 
-fn path() -> Result<PathBuf, String> {
-    Ok(PathBuf::from(
-        std::env::var_os("APPDATA").ok_or(tr("Dossier introuvable", "Folder not found"))?,
-    )
-    .join("NovyDeck/plugins/com.novydeck.youtube/secrets.bin"))
-}
-fn crypt(data: &[u8], decrypt: bool) -> Result<Vec<u8>, String> {
-    let failed = || {
-        tr(
-            "Chiffrement Windows indisponible",
-            "Windows encryption unavailable",
-        )
-        .to_owned()
-    };
-    let input = CRYPT_INTEGER_BLOB {
-        cbData: data.len().try_into().map_err(|_| failed())?,
-        pbData: data.as_ptr() as *mut u8,
-    };
-    let mut output = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: std::ptr::null_mut(),
-    };
-    // SAFETY : `input` vit pendant l'appel ; Windows alloue `output`, copié puis libéré ici.
-    unsafe {
-        let ok = if decrypt {
-            CryptUnprotectData(
-                &input,
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                std::ptr::null(),
-                std::ptr::null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut output,
-            )
-        } else {
-            CryptProtectData(
-                &input,
-                std::ptr::null(),
-                std::ptr::null(),
-                std::ptr::null(),
-                std::ptr::null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut output,
-            )
-        };
-        if ok == 0 {
-            return Err(failed());
-        }
-        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-        LocalFree(output.pbData as *mut _);
-        Ok(bytes)
-    }
-}
+const PLUGIN: &str = "com.novydeck.youtube";
 pub fn load() -> Result<Option<Secret>, String> {
-    let bytes = match fs::read(path()?) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(tr("Compte illisible", "Account unreadable").into()),
+    let Some(plain) = secret::load(PLUGIN)? else {
+        return Ok(None);
     };
-    serde_json::from_slice(&crypt(&bytes, true)?)
+    serde_json::from_slice(&plain)
         .map(Some)
         .map_err(|_| tr("Compte illisible", "Account unreadable").into())
 }
 pub fn save(secret: &Secret) -> Result<(), String> {
-    let failed = |_| tr("Enregistrement impossible", "Could not save").to_owned();
-    let path = path()?;
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).map_err(failed)?;
-    }
     let plain = serde_json::to_vec(secret).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, crypt(&plain, false)?).map_err(failed)?;
-    fs::rename(tmp, path).map_err(failed)
+    secret::save(PLUGIN, &plain)
 }
 pub fn forget() -> Result<(), String> {
-    match fs::remove_file(path()?) {
-        Err(e) if e.kind() != ErrorKind::NotFound => {
-            Err(tr("Suppression impossible", "Could not delete").into())
-        }
-        _ => Ok(()),
-    }
+    secret::forget(PLUGIN)
 }
 
 /// Fichier JSON d'un client OAuth « Application de bureau ».
@@ -359,11 +285,5 @@ mod tests {
         assert!(ask("/callback?state=abc&error=access_denied")
             .unwrap()
             .is_err());
-    }
-    #[test]
-    fn windows_encrypts_the_account() {
-        let hidden = crypt(b"jeton", false).unwrap();
-        assert!(!hidden.windows(5).any(|w| w == b"jeton"));
-        assert_eq!(crypt(&hidden, true).unwrap(), b"jeton");
     }
 }

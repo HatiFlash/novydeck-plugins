@@ -2,6 +2,7 @@
 //!
 //! Une animation est une suite d'images envoyées à l'hôte, au plus vingt par seconde, puis plus
 //! rien : une touche au repos ne coûte rien.
+use crate::icon::Icon;
 use ab_glyph::{point, Font, FontArc, PxScale, ScaleFont};
 use std::{
     f32::consts::PI,
@@ -16,7 +17,7 @@ use tiny_skia::{
 pub const SIDE: f32 = crate::SIZE as f32;
 /// Les faces se dessinent sur 144 pixels ; `large` les agrandit sans flou pour les bannières.
 const ZOOM: u32 = if cfg!(feature = "large") { 4 } else { 1 };
-fn enlarge() -> Transform {
+pub(crate) fn enlarge() -> Transform {
     Transform::from_scale(ZOOM as f32, ZOOM as f32)
 }
 pub const WHITE: Rgb = [255, 255, 255];
@@ -51,7 +52,7 @@ fn color(rgb: Rgb, alpha: f32) -> Color {
     color.set_alpha(alpha.clamp(0.0, 1.0));
     color
 }
-fn solid(rgb: Rgb, alpha: f32) -> Paint<'static> {
+pub(crate) fn solid(rgb: Rgb, alpha: f32) -> Paint<'static> {
     let mut paint = Paint::default();
     paint.set_color(color(rgb, alpha));
     paint.anti_alias = true;
@@ -100,7 +101,7 @@ fn font() -> &'static FontArc {
 }
 
 pub struct Face {
-    pix: Pixmap,
+    pub(crate) pix: Pixmap,
 }
 impl Face {
     fn empty() -> Self {
@@ -177,8 +178,13 @@ impl Face {
             return;
         }
         if let Some(path) = PathBuilder::from_circle(cx, cy, radius) {
-            self.pix
-                .fill_path(&path, &solid(rgb, alpha), FillRule::Winding, enlarge(), None);
+            self.pix.fill_path(
+                &path,
+                &solid(rgb, alpha),
+                FillRule::Winding,
+                enlarge(),
+                None,
+            );
         }
     }
     pub fn rounded(&mut self, at: [f32; 4], radius: f32, rgb: Rgb, alpha: f32) {
@@ -187,8 +193,13 @@ impl Face {
             return;
         }
         if let Some(path) = rounded_path(x, y, w, h, radius.min(w / 2.0).min(h / 2.0)) {
-            self.pix
-                .fill_path(&path, &solid(rgb, alpha), FillRule::Winding, enlarge(), None);
+            self.pix.fill_path(
+                &path,
+                &solid(rgb, alpha),
+                FillRule::Winding,
+                enlarge(),
+                None,
+            );
         }
     }
     pub fn polygon(&mut self, points: &[(f32, f32)], rgb: Rgb, alpha: f32) {
@@ -202,8 +213,13 @@ impl Face {
         }
         path.close();
         if let Some(path) = path.finish() {
-            self.pix
-                .fill_path(&path, &solid(rgb, alpha), FillRule::Winding, enlarge(), None);
+            self.pix.fill_path(
+                &path,
+                &solid(rgb, alpha),
+                FillRule::Winding,
+                enlarge(),
+                None,
+            );
         }
     }
     /// Ligne brisée à bouts ronds.
@@ -556,19 +572,7 @@ pub fn command(
         face.glyph(glyph, [middle, middle, size], 0.0, WHITE, 1.0);
         return face;
     };
-    let wave = ease_out(part(t, 0.0, 0.55));
-    face.glow(middle, middle, SIDE * 0.75, WHITE, 0.34 * (1.0 - wave));
-    if wave < 1.0 {
-        let ring = [middle, middle, SIDE * (0.22 + 0.42 * wave)];
-        face.arc(
-            ring,
-            0.0,
-            360.0,
-            6.0 * (1.0 - wave) + 1.0,
-            WHITE,
-            0.55 * (1.0 - wave),
-        );
-    }
+    wave(&mut face, t);
     let bounce = 1.0 + 0.16 * (1.0 - t).powi(2) * (t * 13.0).cos();
     let (mut x, mut angle, mut alpha) = (middle, 0.0, 1.0);
     match motion {
@@ -589,13 +593,54 @@ pub fn command(
         }
     }
     face.glyph(glyph, [x, middle, size * bounce], angle, WHITE, alpha);
+    answer(&mut face, t, ok);
+    face
+}
+/// Même commande, avec une icône dont les traits bougent ; `play` anime l'icône seule.
+pub fn command_icon(
+    tint: Tint,
+    icon: &Icon,
+    play: f32,
+    press: Option<(f32, Option<bool>)>,
+) -> Face {
+    let mut face = Face::tile(tint);
+    let middle = SIDE / 2.0;
+    let mut size = SIDE * 0.60;
+    if let Some((t, _)) = press {
+        wave(&mut face, t);
+        size *= 1.0 + 0.12 * (1.0 - t).powi(2) * (t * 13.0).cos();
+    }
+    face.icon(icon, [middle, middle, size], WHITE, play);
+    if let Some((t, ok)) = press {
+        answer(&mut face, t, ok);
+    }
+    face
+}
+/// Onde qui part du centre à l'appui.
+fn wave(face: &mut Face, t: f32) {
+    let middle = SIDE / 2.0;
+    let wave = ease_out(part(t, 0.0, 0.55));
+    face.glow(middle, middle, SIDE * 0.75, WHITE, 0.34 * (1.0 - wave));
+    if wave < 1.0 {
+        let ring = [middle, middle, SIDE * (0.22 + 0.42 * wave)];
+        face.arc(
+            ring,
+            0.0,
+            360.0,
+            6.0 * (1.0 - wave) + 1.0,
+            WHITE,
+            0.55 * (1.0 - wave),
+        );
+    }
+}
+/// Coche ou croix dans le coin, quand la réponse est connue.
+fn answer(face: &mut Face, t: f32, ok: Option<bool>) {
     if let Some(ok) = ok {
         let shown = part(t, 0.12, 0.30) * (1.0 - part(t, 0.88, 1.0));
         let grown = spring(part(t, 0.12, 0.60));
         let at = [SIDE * 0.77, SIDE * 0.77, SIDE * 0.24 * grown];
         face.verdict(ok, at, ease_out(part(t, 0.28, 0.60)), shown);
     }
-    face
 }
 
 /// Valeur affichée qui rejoint la vraie sans à-coup.

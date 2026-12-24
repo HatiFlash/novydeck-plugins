@@ -1,0 +1,24 @@
+{
+  "Name": "NovyDeck Discord",
+  "Description": "Micro, casque, salons et volume de Discord, depuis vos touches.",
+  "com.novydeck.discord.mute": {
+    "Name": "Micro",
+    "Tooltip": "Coupe ou rouvre votre micro dans Discord ; ou parle tant que la touche est tenue."
+  },
+  "com.novydeck.discord.deafen": {
+    "Name": "Casque",
+    "Tooltip": "Coupe ou rouvre le son et le micro de Discord."
+  },
+  "com.novydeck.discord.channel": {
+    "Name": "Salon",
+    "Tooltip": "Rejoint un salon vocal ou ouvre un salon texte choisi dans la liste."
+  },
+  "com.novydeck.discord.leave": {
+    "Name": "Raccrocher",
+    "Tooltip": "Quitte le salon vocal en cours."
+  },
+  "com.novydeck.discord.volume": {
+    "Name": "Volume",
+    "Tooltip": "Monte, baisse ou fixe le volume de Discord ou celui de votre micro."
+  }
+}

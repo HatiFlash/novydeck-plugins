@@ -1,17 +1,43 @@
 //! Touches de commande : une icône au repos, une animation à chaque appui.
 use crate::{
-    face::{command, ease_in_out, Face, Glyph, Motion, Press, Tint, PRESS, SIDE, WHITE},
+    face::{
+        command, command_icon, ease_in_out, Face, Glyph, Motion, Press, Tint, PRESS, SIDE, WHITE,
+    },
+    icon::{Icon, Play},
     Client,
 };
 use std::{collections::HashMap, time::Instant};
 
+enum Sign {
+    /// Image qui bouge d'un bloc.
+    Glyph(Glyph, Motion),
+    /// Icône dont chaque trait bouge, rejouée de temps en temps.
+    Icon(&'static Icon, Play),
+}
 struct Art {
-    glyph: Glyph,
-    motion: Motion,
+    sign: Sign,
     press: Option<Press>,
     /// Début de l'attente d'une réponse lente (réseau, programme).
     waiting: Option<Instant>,
     dirty: bool,
+}
+impl Sign {
+    fn face(&self, tint: Tint, press: Option<(f32, Option<bool>)>) -> Face {
+        match self {
+            Self::Glyph(glyph, motion) => command(tint, glyph, *motion, press),
+            Self::Icon(icon, play) => command_icon(tint, icon, play.now(), press),
+        }
+    }
+    fn busy(&self, tint: Tint, seconds: f32) -> Face {
+        match self {
+            Self::Glyph(glyph, _) => busy(tint, glyph, seconds),
+            Self::Icon(icon, _) => {
+                let (mut face, at) = waiting(tint, seconds);
+                face.icon(icon, at, WHITE, 1.0);
+                face
+            }
+        }
+    }
 }
 /// Dessine et anime les touches de commande d'un plugin.
 pub struct Commands {
@@ -27,14 +53,25 @@ impl Commands {
     }
     /// Montre cette icône ; une animation en cours n'est pas coupée.
     pub fn show(&mut self, context: &str, glyph: &[u8], motion: Motion) {
-        let glyph = Glyph::png(glyph);
+        self.place(context, Sign::Glyph(Glyph::png(glyph), motion));
+    }
+    /// Même chose pour une icône animée trait par trait ; la même icône garde son animation.
+    pub fn show_icon(&mut self, context: &str, icon: &'static Icon) {
+        let same = self
+            .arts
+            .get(context)
+            .is_some_and(|art| matches!(art.sign, Sign::Icon(old, _) if std::ptr::eq(old, icon)));
+        if !same {
+            self.place(context, Sign::Icon(icon, Play::start()));
+        }
+    }
+    fn place(&mut self, context: &str, sign: Sign) {
         let old = self.arts.remove(context);
         let (press, waiting) = old.map_or((None, None), |a| (a.press, a.waiting));
         self.arts.insert(
             context.to_owned(),
             Art {
-                glyph,
-                motion,
+                sign,
                 press,
                 waiting,
                 dirty: true,
@@ -61,6 +98,9 @@ impl Commands {
             art.dirty = true;
             if sdk.own_effects() {
                 art.press = Some(Press::new(Some(ok)));
+                if let Sign::Icon(_, play) = &mut art.sign {
+                    *play = Play::start();
+                }
             }
         }
         sdk.result(context, ok)
@@ -69,6 +109,14 @@ impl Commands {
     pub fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
         let mut playing = false;
         for (context, art) in &mut self.arts {
+            let mut lively = false;
+            if let Sign::Icon(_, play) = &mut art.sign {
+                play.idle();
+                lively = play.moving();
+                // Une dernière image, au repos exact.
+                art.dirty |= lively;
+                playing |= lively;
+            }
             let face = if let Some(since) = art.waiting {
                 // Au-delà, la commande est perdue : la touche redevient calme.
                 if since.elapsed() > PRESS * 40 {
@@ -76,7 +124,7 @@ impl Commands {
                     art.dirty = true;
                 }
                 playing = true;
-                busy(self.tint, &art.glyph, since.elapsed().as_secs_f32())
+                art.sign.busy(self.tint, since.elapsed().as_secs_f32())
             } else if let Some(press) = art.press {
                 if press.done() {
                     art.press = None;
@@ -84,13 +132,13 @@ impl Commands {
                     playing = true;
                 }
                 let step = (!press.done()).then(|| (press.progress(), press.ok));
-                command(self.tint, &art.glyph, art.motion, step)
+                art.sign.face(self.tint, step)
             } else if art.dirty {
-                command(self.tint, &art.glyph, art.motion, None)
+                art.sign.face(self.tint, None)
             } else {
                 continue;
             };
-            art.dirty = false;
+            art.dirty = lively;
             sdk.image(context, &face.png()?)?;
         }
         Ok(playing)
@@ -98,19 +146,14 @@ impl Commands {
 }
 /// Attente : trois points qui respirent sous l'icône.
 pub fn busy(tint: Tint, glyph: &Glyph, seconds: f32) -> Face {
+    let (mut face, at) = waiting(tint, seconds);
+    face.glyph(glyph, at, 0.0, WHITE, 1.0);
+    face
+}
+/// Les trois points, et la place laissée à l'icône.
+fn waiting(tint: Tint, seconds: f32) -> (Face, [f32; 3]) {
     let mut face = Face::tile(tint);
     let rise = ease_in_out(seconds / 0.25);
-    face.glyph(
-        glyph,
-        [
-            SIDE / 2.0,
-            SIDE * (0.5 - 0.07 * rise),
-            SIDE * (0.60 - 0.10 * rise),
-        ],
-        0.0,
-        WHITE,
-        1.0,
-    );
     for i in 0..3 {
         let phase = (seconds * 5.0 - i as f32 * 0.8).sin() * 0.5 + 0.5;
         face.circle(
@@ -121,5 +164,6 @@ pub fn busy(tint: Tint, glyph: &Glyph, seconds: f32) -> Face {
             rise * (0.35 + 0.65 * phase),
         );
     }
-    face
+    let size = SIDE * (0.60 - 0.10 * rise);
+    (face, [SIDE / 2.0, SIDE * (0.5 - 0.07 * rise), size])
 }

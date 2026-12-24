@@ -15,6 +15,12 @@ use tungstenite::{connect, stream::MaybeTlsStream, Message};
 pub mod commands;
 pub mod face;
 pub mod faces;
+pub mod icon;
+mod icon_paths;
+#[cfg(windows)]
+pub mod keys;
+#[cfg(windows)]
+pub mod secret;
 
 pub const SIZE: u32 = 144;
 /// Langue de NovyDeck, transmise au lancement du plugin.

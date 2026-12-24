@@ -58,6 +58,17 @@ def google_home(lang):
 
 
 CAMERA = {"type": "camera", "name": "EMEET SmartCam C60E 4K Dual", "level": {"min": 2300, "max": 7500, "normal": 5000, "canAuto": True}}
+BROADCAST = {"type": "broadcast", "on": True}
+OVERLAY = {"type": "overlay", "on": True, "keys": [18, 121]}
+DISCORD = {"type": "link", "state": "on", "text": "Alex"}
+
+
+def servers(lang):
+    return [DISCORD, {"type": "guilds", "items": [{"id": "10", "name": ("Les Copains", "The Crew")[lang]}]},
+            {"type": "channels", "guild": "10", "items": [{"id": "1", "name": ("général", "general")[lang], "voice": False},
+             {"id": "2", "name": ("Salon vocal", "Voice room")[lang], "voice": True}]}]
+
+
 CITY = {"locationMode": "city", "city": "Paris", "unit": "c", "showCity": True, "refreshMinutes": 15}
 NIGHT = {"mode": "on", "look": "night"}
 HELLO = ("Merci d'être là !", "Thanks for being here!")
@@ -234,5 +245,34 @@ PLUGINS = {
                  [("camera-lens", ("Grand angle", "Wide")), ("camera-lens@5", ("Changement", "Switching")), ("camera-tele", ("Téléobjectif", "Telephoto"))]),
         "steps": (("Une ambiance en un appui : objectif, chaleur, voyant", "A mood in one press: lens, warmth, light"),
                   [do("emeet", "lens", {"lens": "tele"}), do("emeet", "adjust", {"control": "white", "change": "set", "value": 30}), do("emeet", "light", {"mode": "set", "color": "#ff6a00"})]),
+    },
+    "nvidia": {
+        "tint": (92, 158, 22), "profile": ("Jeu", "Game"),
+        "keys": [key("nvidia", "effect", "nvidia-noise", {"effect": "noise_removal"}), key("nvidia", "effect", "nvidia-blur", {"effect": "background_blur"}),
+                 key("nvidia", "effect", "nvidia-eyes", {"effect": "eye_contact"}), key("nvidia", "level", "nvidia-more-blur", {"effect": "background_blur", "change": "up"}),
+                 key("nvidia", "replay", "nvidia-replay"), key("nvidia", "record", "nvidia-record"), key("nvidia", "screenshot", "nvidia-screenshot"),
+                 key("nvidia", "overlay", "nvidia-overlay"), key("nvidia", "stats", "nvidia-stats"), key("nvidia", "tool", "nvidia-instant")],
+        "deck": ("Broadcast, relecture, capture, statistiques : NVIDIA sur vos touches", "Broadcast, replay, capture, statistics: NVIDIA on your keys"),
+        "settings": [("effect", {"effect": "background_blur", "mode": "toggle"}, lambda lang: [BROADCAST], ("Quatorze effets de Broadcast au choix", "Fourteen Broadcast effects to choose from")),
+                     ("replay", {}, lambda lang: [OVERLAY], ("Le raccourci suit celui de NVIDIA App", "The shortcut follows the one in the NVIDIA app"))],
+        "film": (("La touche s'allume avec l'effet", "The key lights up with the effect"),
+                 [("nvidia-switch", ("Éteint", "Off")), ("nvidia-switch@6", ("Appui", "Press")), ("nvidia-switch@30", ("Allumé", "On"))]),
+        "steps": (("Prêt pour un appel en un appui : bruit, flou, regard", "Ready for a call in one press: noise, blur, eyes"),
+                  [do("nvidia", "effect", {"effect": "noise_removal", "mode": "on"}), do("nvidia", "effect", {"effect": "background_blur", "mode": "on"}), do("nvidia", "effect", {"effect": "eye_contact", "mode": "on"})]),
+    },
+    "discord": {
+        "tint": (98, 110, 236), "profile": ("Discord", "Discord"),
+        "keys": [key("discord", "mute", "discord-mute"), key("discord", "deafen", "discord-hear"),
+                 key("discord", "channel", "discord-voice", {"channel": "2", "name": ("Salon vocal", "Voice room")}),
+                 key("discord", "channel", "discord-text", {"channel": "1", "name": ("général", "general"), "text": True}),
+                 key("discord", "volume", "discord-louder", {"change": "up"}), key("discord", "volume", "discord-quieter", {"change": "down"}),
+                 key("discord", "volume", "discord-mic", {"side": "input", "change": "set", "value": 80}), key("discord", "leave", "discord-leave")],
+        "deck": ("Micro, casque, salons, volume : Discord sur vos touches", "Mic, headset, channels, volume: Discord on your keys"),
+        "settings": [("channel", {"guild": "10", "channel": "2", "name": ("Salon vocal", "Voice room")}, servers, ("Vos salons se choisissent dans une liste", "Pick your channels from a list")),
+                     ("mute", {"mode": "talk"}, lambda lang: [DISCORD], ("Couper, rouvrir, ou parler en maintenant", "Mute, unmute, or talk while held"))],
+        "film": (("Le micro coupé se voit de loin", "A muted mic shows from afar"),
+                 [("discord-mute", ("Ouvert", "Open")), ("discord-mute@3", ("Appui", "Press")), ("discord-muted", ("Coupé", "Muted"))]),
+        "steps": (("Une pause en un appui : micro coupé, écran masqué", "A break in one press: mic muted, screen covered"),
+                  [do("discord", "mute", {"mode": "on"}), do("oledsaver", "saver", {"mode": "on"})]),
     },
 }

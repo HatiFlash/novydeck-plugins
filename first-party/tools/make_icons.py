@@ -23,6 +23,8 @@ IMAGES = {
     "weather": {"current": "SunOne", "forecast": "Cloudy"},
     "youtube": {"viewers": "PreviewOpen", "chat": "Message"},
     "emeet": {"lens": "ReverseLens", "adjust": "Brightness", "light": "Platte", "cut": "MonitorCamera", "reset": "Undo"},
+    "nvidia": {"effect": "Microphone", "level": "Brightness", "replay": "ReplayMusic", "record": "VideoTwo", "screenshot": "ScreenshotOne", "overlay": "Layers", "stats": "ChartHistogram", "tool": "Filter"},
+    "discord": {"mute": "Microphone", "deafen": "Headset", "channel": "Peoples", "leave": "PhoneOff", "volume": "VolumeNotice"},
 }
 ON, OFF = ("ON", (22, 128, 74)), ("OFF", (178, 30, 42))
 # Key images carrying a state badge; the library never shows them.
@@ -44,6 +46,8 @@ COLORS = {
     "weather": ((56, 152, 236), (25, 68, 138)),
     "youtube": ((226, 62, 66), (126, 26, 54)),
     "emeet": ((0, 176, 206), (10, 74, 124)),
+    "nvidia": ((92, 158, 22), (26, 72, 34)),
+    "discord": ((98, 110, 236), (50, 48, 138)),
 }
 SCALE = 4
 
@@ -136,6 +140,19 @@ def logo(name, size):
             d.ellipse((p(x - r), p(64 - r), p(x + r), p(64 + r)), fill=white)
         d.line((p(72), p(90), p(72), p(108)), fill=white, width=stroke)
         d.line((p(50), p(111), p(94), p(111)), fill=white, width=stroke)
+    elif name == "nvidia":
+        # A replay arrow around a play sign; not NVIDIA's own mark.
+        d.arc((p(30), p(30), p(114), p(114)), 300, 215, fill=white, width=stroke)
+        d.polygon([(p(26), p(38)), (p(54), p(38)), (p(30), p(62))], fill=white)
+        d.polygon([(p(61), p(53)), (p(61), p(91)), (p(93), p(72))], fill=white)
+    elif name == "discord":
+        # A microphone with sound on both sides; not Discord's own mark.
+        d.rounded_rectangle((p(59), p(30), p(85), p(78)), radius=p(13), fill=white)
+        d.arc((p(46), p(42), p(98), p(94)), 0, 180, fill=white, width=p(7))
+        d.line((p(72), p(92), p(72), p(110)), fill=white, width=p(7))
+        d.line((p(56), p(112), p(88), p(112)), fill=white, width=p(7))
+        for x in (28, 116):
+            d.line((p(x), p(56), p(x), p(80)), fill=white, width=p(7))
     else:
         d.rounded_rectangle((p(51), p(32), p(93), p(83)), radius=p(20), fill=white)
         d.arc((p(38), p(44), p(106), p(100)), 0, 180, fill=white, width=p(7))
