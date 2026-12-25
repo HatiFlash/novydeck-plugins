@@ -1407,7 +1407,7 @@
       "id": "com.novydeck.emeet",
       "name": "NovyDeck EMEET Camera",
       "author": "NovyDeck",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Switch lens, adjust the image and the light of your EMEET webcam, or turn the picture black, from a key.",
       "description_fr": "Changez d'objectif, réglez l'image et le voyant de votre webcam EMEET, ou rendez l'image noire, depuis une touche.",
       "summary": "Lens, image, light and black image of an EMEET webcam",
@@ -1463,8 +1463,8 @@
       "min_novydeck": "0.9.0",
       "requires": "Windows 10+; an EMEET webcam (tried on the SmartCam C60E 4K Dual)",
       "requires_fr": "Windows 10+ ; une webcam EMEET (essayé sur la SmartCam C60E 4K Dual)",
-      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.5.0/com.novydeck.emeet.streamDeckPlugin",
-      "sha256": "e03e0a9e5caaeae37d2bb6a50dc7f3a3a103ff2dd40ae364a338f66d4e29e2ee",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.6.1/com.novydeck.emeet.streamDeckPlugin",
+      "sha256": "2f88f50bc1660550c07e5c72149660f30f883625b30f6e648aedfbb0c1b4d286",
       "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.emeet.sdPlugin/images/plugin@2x.png",
       "screenshots": [
         "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/emeet/en/deck.jpg",
@@ -1516,6 +1516,262 @@
         "Ten settings: raise, lower, set or automatic",
         "Your light colours, in turn",
         "A mood in one press: lens, warmth, light"
+      ]
+    },
+    {
+      "id": "com.novydeck.nvidia",
+      "name": "NovyDeck NVIDIA",
+      "author": "NovyDeck",
+      "version": "1.0.0",
+      "description": "Turn NVIDIA Broadcast effects on and off, save instant replays, record, capture and open the Alt+Z and Alt+R panels, from a key.",
+      "description_fr": "Allumez les effets de NVIDIA Broadcast, sauvez la relecture instantanée, enregistrez, capturez et ouvrez les panneaux Alt+Z et Alt+R, depuis une touche.",
+      "summary": "Broadcast effects, instant replay, recording and Alt+Z overlay",
+      "summary_fr": "Effets Broadcast, relecture instantanée, enregistrement et overlay Alt+Z",
+      "category": "streaming",
+      "uuid": "com.novydeck.nvidia",
+      "actions": [
+        {
+          "name": "Broadcast Effect",
+          "name_fr": "Effet Broadcast",
+          "description": "Noise removal, blur, eye contact…",
+          "description_fr": "Allume ou éteint un effet de NVIDIA Broadcast ; la touche montre s'il est allumé.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/broadcast-effect.png"
+        },
+        {
+          "name": "Broadcast Level",
+          "name_fr": "Niveau Broadcast",
+          "description": "Strength of a Broadcast effect.",
+          "description_fr": "Augmente, diminue ou fixe la force d'un effet de NVIDIA Broadcast.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/broadcast-level.png"
+        },
+        {
+          "name": "Save Instant Replay",
+          "name_fr": "Sauver la relecture",
+          "description": "Save the last minutes of your game.",
+          "description_fr": "Enregistre les dernières minutes de jeu (Alt+F10).",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/save-instant-replay.png"
+        },
+        {
+          "name": "Record Video",
+          "name_fr": "Enregistrer une vidéo",
+          "description": "Start or stop recording.",
+          "description_fr": "Démarre ou arrête l'enregistrement vidéo (Alt+F9).",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/record-video.png"
+        },
+        {
+          "name": "Screenshot",
+          "name_fr": "Capture d'écran",
+          "description": "Take a picture of your game.",
+          "description_fr": "Prend une photo du jeu (Alt+F1).",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/screenshot.png"
+        },
+        {
+          "name": "NVIDIA Overlay",
+          "name_fr": "Overlay NVIDIA",
+          "description": "Open or close the Alt+Z panel.",
+          "description_fr": "Ouvre ou ferme le panneau de capture NVIDIA (Alt+Z).",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/nvidia-overlay.png"
+        },
+        {
+          "name": "Statistics",
+          "name_fr": "Statistiques",
+          "description": "Show or hide the Alt+R statistics.",
+          "description_fr": "Affiche ou masque les images par seconde, la carte graphique… (Alt+R).",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/statistics.png"
+        },
+        {
+          "name": "Other NVIDIA Shortcut",
+          "name_fr": "Autre raccourci NVIDIA",
+          "description": "Instant Replay on/off, photo mode, filters, microphone.",
+          "description_fr": "Relecture instantanée, mode photo, filtres de jeu, micro ou disposition des statistiques.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/actions/other-nvidia-shortcut.png"
+        }
+      ],
+      "tags": [
+        "nvidia",
+        "broadcast",
+        "shadowplay",
+        "streaming",
+        "gaming"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.nvidia.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; NVIDIA Broadcast 2.3+ for effects, the NVIDIA app overlay for the other keys",
+      "requires_fr": "Windows 10+ ; NVIDIA Broadcast 2.3+ pour les effets, l'interface superposée de NVIDIA App pour les autres touches",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.6.1/com.novydeck.nvidia.streamDeckPlugin",
+      "sha256": "f07ff53503c11eb8b54a1b76059ec8469df8b55d99c034a974cd1ca93f291be3",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.nvidia.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/en/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/en/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/en/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/en/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/en/steps.jpg"
+      ],
+      "highlights": [
+        "Fourteen Broadcast effects, with the key showing what is on",
+        "Effect strength up or down; hold the key to keep going",
+        "Instant replay, recording, screenshot, Alt+Z overlay and Alt+R statistics",
+        "Follows the shortcuts chosen in the NVIDIA app",
+        "Overlay keys send the NVIDIA shortcut: their effect in a game has not been tried yet"
+      ],
+      "setup": [
+        "For effects, open NVIDIA Broadcast.",
+        "For replay, capture, Alt+Z and Alt+R, turn on the NVIDIA overlay in the NVIDIA app.",
+        "Place a key, then choose what it does in its settings."
+      ],
+      "highlights_fr": [
+        "Quatorze effets Broadcast, et la touche montre ce qui est allumé",
+        "Force de l'effet en plus ou en moins ; touche maintenue pour continuer",
+        "Relecture instantanée, enregistrement, capture, overlay Alt+Z et statistiques Alt+R",
+        "Suit les raccourcis choisis dans NVIDIA App",
+        "Les touches de l'overlay envoient le raccourci NVIDIA : leur effet en jeu n'a pas encore été essayé"
+      ],
+      "setup_fr": [
+        "Pour les effets, ouvrez NVIDIA Broadcast.",
+        "Pour la relecture, la capture, Alt+Z et Alt+R, activez l'interface superposée dans NVIDIA App.",
+        "Posez une touche, puis choisissez ce qu'elle fait dans ses réglages."
+      ],
+      "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/banner.jpg",
+      "screenshots_fr": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/fr/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/fr/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/fr/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/fr/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nvidia/fr/steps.jpg"
+      ],
+      "captions_fr": [
+        "Broadcast, relecture, capture, statistiques : NVIDIA sur vos touches",
+        "La touche s'allume avec l'effet",
+        "Quatorze effets de Broadcast au choix",
+        "Le raccourci suit celui de NVIDIA App",
+        "Prêt pour un appel en un appui : bruit, flou, regard"
+      ],
+      "captions": [
+        "Broadcast, replay, capture, statistics: NVIDIA on your keys",
+        "The key lights up with the effect",
+        "Fourteen Broadcast effects to choose from",
+        "The shortcut follows the one in the NVIDIA app",
+        "Ready for a call in one press: noise, blur, eyes"
+      ]
+    },
+    {
+      "id": "com.novydeck.discord",
+      "name": "NovyDeck Discord",
+      "author": "NovyDeck",
+      "version": "1.0.0",
+      "description": "Mute, deafen, join channels, hang up and set the volume of Discord, from a key.",
+      "description_fr": "Coupez le micro ou le casque, rejoignez un salon, raccrochez et réglez le volume de Discord, depuis une touche.",
+      "summary": "Microphone, headset, channels and volume of Discord",
+      "summary_fr": "Micro, casque, salons et volume de Discord",
+      "category": "communication",
+      "uuid": "com.novydeck.discord",
+      "actions": [
+        {
+          "name": "Microphone",
+          "name_fr": "Micro",
+          "description": "Mute, unmute or talk while held.",
+          "description_fr": "Coupe ou rouvre votre micro dans Discord ; ou parle tant que la touche est tenue.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/actions/microphone.png"
+        },
+        {
+          "name": "Headset",
+          "name_fr": "Casque",
+          "description": "Deafen or hear again.",
+          "description_fr": "Coupe ou rouvre le son et le micro de Discord.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/actions/headset.png"
+        },
+        {
+          "name": "Channel",
+          "name_fr": "Salon",
+          "description": "Join a voice channel or open a text one.",
+          "description_fr": "Rejoint un salon vocal ou ouvre un salon texte choisi dans la liste.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/actions/channel.png"
+        },
+        {
+          "name": "Hang Up",
+          "name_fr": "Raccrocher",
+          "description": "Leave the voice channel.",
+          "description_fr": "Quitte le salon vocal en cours.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/actions/hang-up.png"
+        },
+        {
+          "name": "Volume",
+          "name_fr": "Volume",
+          "description": "Discord sound or microphone volume.",
+          "description_fr": "Monte, baisse ou fixe le volume de Discord ou celui de votre micro.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/actions/volume.png"
+        }
+      ],
+      "tags": [
+        "discord",
+        "voice",
+        "microphone",
+        "chat"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.discord.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; the Discord desktop app, and your own free Discord application for full control",
+      "requires_fr": "Windows 10+ ; l'application Discord pour PC, et votre propre application Discord gratuite pour le contrôle complet",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.6.1/com.novydeck.discord.streamDeckPlugin",
+      "sha256": "5baa2a308a46320edaecb1e01386252ea3687065e52c13790eedcbd524b87749",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.discord.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/en/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/en/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/en/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/en/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/en/steps.jpg"
+      ],
+      "highlights": [
+        "Mute, unmute, or talk while the key is held",
+        "Voice and text channels picked from a list",
+        "Keys follow Discord live once connected",
+        "Microphone and headset also work by keyboard shortcut, without connecting",
+        "Not yet tried with the real Discord app: only against a stand-in built from its documentation"
+      ],
+      "setup": [
+        "Place a Microphone or Headset key and record it in Discord's Keybinds, or connect for everything else.",
+        "To connect, create a free application on the Discord portal, as shown in the key settings.",
+        "Accept in the Discord window."
+      ],
+      "highlights_fr": [
+        "Couper, rouvrir, ou parler tant que la touche est tenue",
+        "Salons vocaux et texte choisis dans une liste",
+        "Une fois connectées, les touches suivent Discord en direct",
+        "Micro et casque marchent aussi par raccourci clavier, sans connexion",
+        "Pas encore essayé avec le vrai Discord : seulement face à un faux Discord fait d'après sa documentation"
+      ],
+      "setup_fr": [
+        "Posez une touche Micro ou Casque et enregistrez-la dans les raccourcis de Discord, ou connectez-vous pour tout le reste.",
+        "Pour vous connecter, créez une application gratuite sur le portail Discord, comme indiqué dans les réglages de la touche.",
+        "Acceptez dans la fenêtre de Discord."
+      ],
+      "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/banner.jpg",
+      "screenshots_fr": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/fr/deck.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/fr/film.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/fr/settings.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/fr/settings2.jpg",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/discord/fr/steps.jpg"
+      ],
+      "captions_fr": [
+        "Micro, casque, salons, volume : Discord sur vos touches",
+        "Le micro coupé se voit de loin",
+        "Vos salons se choisissent dans une liste",
+        "Couper, rouvrir, ou parler en maintenant",
+        "Une pause en un appui : micro coupé, écran masqué"
+      ],
+      "captions": [
+        "Mic, headset, channels, volume: Discord on your keys",
+        "A muted mic shows from afar",
+        "Pick your channels from a list",
+        "Mute, unmute, or talk while held",
+        "A break in one press: mic muted, screen covered"
       ]
     }
   ]
