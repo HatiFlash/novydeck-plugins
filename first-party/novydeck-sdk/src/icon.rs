@@ -392,6 +392,11 @@ mod tests {
     fn a_held_key_does_not_stutter() {
         let mut play = Play::start();
         let first = play.0;
+        // Animations coupées dans Windows : l'icône reste posée, rien à protéger.
+        if !crate::face::motion() {
+            assert!(!play.moving());
+            return;
+        }
         play.again();
         assert_eq!(play.0, first);
         assert!(!play.idle());
