@@ -48,6 +48,7 @@
         "tags": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 40}},
         "requires": {"type": "string", "maxLength": 200},
         "requires_fr": {"type": "string", "maxLength": 200},
+        "requests": {"type": "array", "maxItems": 50, "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
         "tested_by_novydeck": {"type": "object", "required": ["version", "date"], "properties": {"version": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+){0,7}$"}, "date": {"type": "string", "format": "date"}}, "additionalProperties": false}
       },
       "additionalProperties": false

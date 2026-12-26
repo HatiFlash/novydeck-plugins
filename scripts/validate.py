@@ -58,7 +58,7 @@ def validate_registry(path):
         if not isinstance(plugin, dict):
             fail(f"{label}: doit être un objet")
         required = {"id", "name", "author", "version", "description", "homepage", "download", "sha256", "license", "tested_decks", "min_novydeck"}
-        allowed = required | {"description_fr", "uuid", "category", "summary", "summary_fr", "icon", "banner", "screenshots", "screenshots_fr", "captions", "captions_fr", "actions", "tags", "requires", "requires_fr", "tested_by_novydeck", "highlights", "highlights_fr", "setup", "setup_fr"}
+        allowed = required | {"description_fr", "uuid", "category", "summary", "summary_fr", "icon", "banner", "screenshots", "screenshots_fr", "captions", "captions_fr", "actions", "tags", "requires", "requires_fr", "tested_by_novydeck", "requests", "highlights", "highlights_fr", "setup", "setup_fr"}
         if not required <= plugin.keys() or plugin.keys() - allowed:
             fail(f"{label}: champs requis manquants ou champs inconnus")
         ident = plugin["id"]
@@ -71,6 +71,10 @@ def validate_registry(path):
                 fail(f"{label}.{field}: valeur non vide requise")
         numeric_version(plugin["version"], f"{label}.version")
         numeric_version(plugin["min_novydeck"], f"{label}.min_novydeck")
+        if "requests" in plugin:
+            requests = plugin["requests"]
+            if not isinstance(requests, list) or len(requests) > 50 or any(type(number) is not int or number < 1 for number in requests) or len(set(requests)) != len(requests):
+                fail(f"{label}.requests: numéros de demandes requis, sans doublon")
         if "tested_by_novydeck" in plugin:
             tested = plugin["tested_by_novydeck"]
             if not isinstance(tested, dict) or set(tested) != {"version", "date"}:

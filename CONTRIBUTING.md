@@ -14,4 +14,6 @@ Do not submit plugins you do not have the right to redistribute. Disclose releva
 
 Badges: “Official” applies to `com.novydeck.*` plugins; “Scanned” is awarded only when the current archive SHA-256 matches, Microsoft Defender reports clean, and the automated static scan has no severe findings (`security/scan-results.json`, matching the plugin version/checksum). “Tested by NovyDeck” is a separate manual claim, recorded by the maintainers as `tested_by_novydeck: {"version": "1.0.2", "date": "YYYY-MM-DD"}` for the exact published version; contributors must not self-assert it. GitHub Actions scans every registry archive on PRs, eligible pushes, weekly, and on request. It lists binary signatures, scripts, URLs, manifest fields, release source and license; findings marked review require human attention.
 
+Plugin requests: when an entry answers one or more [plugin requests](https://github.com/HatiFlash/NovyDeck/issues?q=label%3Ademande-plugin), list their issue numbers in `requests`, for example `"requests": [123]`. NovyDeck then notifies the people who asked for it and opens the plugin page.
+
 A listed plugin is third-party code and has not been independently audited or verified as safe. A clean scan does not guarantee absence of risk; checksum verification only confirms the downloaded bytes match the registry. Users install it at their own risk.

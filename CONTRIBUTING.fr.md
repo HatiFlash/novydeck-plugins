@@ -14,4 +14,6 @@ Ne proposez que des plugins que vous avez le droit de redistribuer. Déclarez le
 
 Badges : « Officiel » pour `com.novydeck.*` ; « Analysé » uniquement si l’archive correspond au SHA-256 et si Defender est propre et l’analyse statique sans trouvaille sévère (`security/scan-results.json`, même version/empreinte) ; « Testé par NovyDeck » est une validation manuelle distincte, consignée par les mainteneurs via `tested_by_novydeck: {"version": "1.0.2", "date": "AAAA-MM-JJ"}` pour la version publiée exacte. Ne revendiquez pas vous-même ce dernier badge. GitHub Actions analyse automatiquement les archives à chaque PR, sur les pushes éligibles, chaque semaine et à la demande : signatures des binaires, scripts, URL, manifeste, origine et licence. Les résultats « review » demandent un examen humain.
 
+Demandes de plugins : quand une entrée répond à une ou plusieurs [demandes](https://github.com/HatiFlash/NovyDeck/issues?q=label%3Ademande-plugin), indiquez leurs numéros dans `requests`, par exemple `"requests": [123]`. NovyDeck prévient alors les personnes qui l’attendaient et ouvre la fiche du plugin.
+
 Un plugin répertorié est un code tiers sans audit indépendant. Une analyse propre ne garantit pas l’absence de risque ; la vérification de l’empreinte confirme seulement les octets téléchargés. L’installation se fait aux risques de l’utilisateur.
