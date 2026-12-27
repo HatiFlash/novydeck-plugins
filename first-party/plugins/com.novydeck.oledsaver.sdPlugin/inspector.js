@@ -18,7 +18,7 @@
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; if (tag === 'button') e.type = 'button'; e.append(...kids); return e; };
   const put = (node, key, value) => { if (node[key] !== value) node[key] = value; };
   const tell = (input, ...types) => types.forEach(type => input.dispatchEvent(new Event(type, { bubbles: true })));
-  let words = EN, socket, context = '', action = '', current = {}, history = [], head, saved, undo, replaying = false, open = null;
+  let words = EN, socket, context = '', action = '', current = {}, history = [], head, usual, saved, undo, replaying = false, open = null;
 
   // Une page change souvent ses champs par programme : on redessine après coup, une seule fois par image.
   const jobs = []; let queued = false;
@@ -55,14 +55,15 @@
 
   function preview({ image, title }) {
     if (!head) return; const key = head.querySelector('.k-key');
-    if (typeof image === 'string' && image.startsWith('data:image/')) head.querySelectorAll('img').forEach(i => put(i, 'src', image));
+    const picture = key.querySelector('img');
+    if (typeof image === 'string' && image.startsWith('data:image/')) put(picture, 'src', image); else if (image === null && usual) put(picture, 'src', usual);
     let t = key.querySelector('span'); if (typeof title === 'string') { if (!t) key.append(t = el('span')); put(t, 'textContent', title); }
   }
   function header(info) {
     const h1 = document.querySelector('body>h1'); if (!h1 || head) return;
     const kind = action.split('.').pop() || 'plugin', other = new Map((document.body.dataset.pictures || '').split(',').map(pair => pair.split('=')));
     const base = 'images/' + (other.get(kind) || kind), tries = [base + '@2x.png', base + '.png', 'images/plugin@2x.png'];
-    const pic = () => { const i = el('img'); let n = 0; i.alt = ''; i.draggable = false; i.onerror = () => { if (++n < tries.length) i.src = tries[n]; }; i.src = tries[0]; return i; };
+    const pic = () => { const i = el('img'); let n = 0; i.alt = ''; i.draggable = false; i.onerror = () => { if (++n < tries.length) usual = i.src = tries[n]; }; usual = i.src = tries[0]; return i; };
     const press = info.novydeck?.press === true, key = el(press ? 'button' : 'div', 'k-key', pic());
     if (press) { key.title = words.press; key.setAttribute('aria-label', words.press); key.onclick = () => { socket?.send(JSON.stringify({ event: 'novydeckPress', context })); key.classList.add('k-pressed'); setTimeout(() => key.classList.remove('k-pressed'), 130); }; }
     const text = el('div', 'k-text', h1), status = document.querySelector('body>.state'), [english, french] = (document.body.dataset.name || '').split('|'), sub = words === FR && french ? french : english;
