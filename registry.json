@@ -5,7 +5,7 @@
       "id": "com.novydeck.clock",
       "name": "NovyDeck Clock",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Native clock, timer and stopwatch for Stream Deck.",
       "description_fr": "Horloge, minuteur et chronomètre natifs pour Stream Deck.",
       "summary": "Clock, timer and stopwatch",
@@ -98,7 +98,7 @@
       "id": "com.novydeck.counter",
       "name": "NovyDeck Counter",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Native counter, quick note and clipboard actions for Stream Deck.",
       "description_fr": "Compteur, note rapide et presse-papiers natifs pour Stream Deck.",
       "summary": "Counter, quick note and clipboard",
@@ -370,7 +370,7 @@
       "id": "com.novydeck.oledsaver",
       "name": "NovyDeck OLED Saver",
       "author": "NovyDeck",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Cover the screens you choose (tick them, or all except the main screen) with a borderless black fullscreen window (cinema mode: ON/OFF, robust OFF, optional keep-focus); no Windows power settings changed.",
       "description_fr": "Recouvre les écrans à masquer (à cocher, ou tous sauf le principal) d'une fenêtre noire sans bordure (mode cinéma : ON/OFF, OFF robuste, focus conservé en option) ; aucun réglage d'alimentation Windows modifié.",
       "summary": "Black fullscreen overlay",
@@ -415,7 +415,7 @@
       ],
       "setup": [
         "Drag OLED Saver onto a key.",
-        "Choose the screens to cover and the mode: toggle, ON or OFF.",
+        "Choose the screens to cover and what a press does.",
         "A click closes the black window at any time."
       ],
       "highlights_fr": [
@@ -427,7 +427,7 @@
       ],
       "setup_fr": [
         "Glissez Économiseur OLED sur une touche.",
-        "Choisissez les écrans à masquer et le mode : bascule, ON ou OFF.",
+        "Choisissez les écrans à masquer et ce que fait un appui.",
         "Un clic referme la fenêtre noire à tout moment."
       ],
       "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/oledsaver/banner.jpg",
@@ -442,14 +442,14 @@
         "Une touche pour masquer l'écran, une autre déjà plongée dans la nuit",
         "L'écran s'éteint comme un vieux téléviseur, puis la lune se lève",
         "À l'écran : la fermeture, puis la nuit étoilée ou une heure discrète",
-        "Choisissez les écrans à masquer et l'ambiance",
+        "Cliquez sur les écrans à masquer, puis choisissez l'ambiance",
         "Mode cinéma : lumières éteintes, puis écran noir"
       ],
       "captions": [
         "One key to cover the screen, another already deep into the night",
         "The screen switches off like an old TV, then the moon rises",
         "On screen: the closing effect, then a starry night or a quiet clock",
-        "Choose the screens to cover and the look",
+        "Click the screens to cover, then choose the look",
         "Cinema mode: lights off, then a black screen"
       ]
     },
@@ -457,7 +457,7 @@
       "id": "com.novydeck.rtssosd",
       "name": "NovyDeck RivaTuner OSD",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Show, hide or toggle the RivaTuner Statistics Server overlay directly (no simulated keys); the key reflects the real overlay state.",
       "description_fr": "Affiche, masque ou bascule directement l'overlay de RivaTuner Statistics Server (sans touches simulées) ; la touche reflète l'état réel de l'overlay.",
       "summary": "Show/hide the RivaTuner overlay",
@@ -538,7 +538,7 @@
       "id": "com.novydeck.signalrgb",
       "name": "NovyDeck SignalRGB Lighting",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Set the local SignalRGB canvas explicitly ON or OFF; OFF sends black globally, without cutting device power.",
       "description_fr": "Active ou désactive explicitement le canvas SignalRGB local ; OFF envoie du noir globalement sans couper l'alimentation.",
       "summary": "Global SignalRGB lighting ON/OFF",
@@ -583,7 +583,7 @@
       ],
       "setup": [
         "Start SignalRGB on the same PC. Its local API may require the Pro version.",
-        "Drag the action onto a key or into a macro, then choose ON or OFF."
+        "Drag the action onto a key or into a macro, then choose on or off."
       ],
       "highlights_fr": [
         "Une roue de couleurs qui s'élance à l'allumage et s'éteint avec les lumières",
@@ -594,7 +594,7 @@
       ],
       "setup_fr": [
         "Lancez SignalRGB sur le même PC. Son API locale peut exiger la version Pro.",
-        "Glissez l'action sur une touche ou dans une macro, puis choisissez ON ou OFF."
+        "Glissez l'action sur une touche ou dans une macro, puis choisissez allumer ou éteindre."
       ],
       "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/signalrgb/banner.jpg",
       "screenshots_fr": [
@@ -620,7 +620,7 @@
       "id": "com.novydeck.homeassistant",
       "name": "NovyDeck Home Assistant",
       "author": "NovyDeck",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "description": "Control Home Assistant entities, states and groups, adjust light brightness and Kelvin, cycle themes, activate scenes and browse favourite options in a dynamic folder.",
       "description_fr": "Commandez les entités, états et groupes Home Assistant, réglez luminosité et kelvins, parcourez les thèmes, activez les scènes et les options favorites dans un dossier dynamique.",
       "summary": "Home Assistant control and states",
@@ -748,14 +748,14 @@
       "captions_fr": [
         "Lumières, scènes et capteurs de votre maison",
         "L'état arrive en direct de votre serveur, sans rafraîchir",
-        "Connectez votre serveur, puis choisissez l'appareil",
+        "Chaque appareil avec son icône et son état, et une recherche",
         "Réglez le pas de luminosité",
         "Soirée film : scène Cinéma, puis écran masqué"
       ],
       "captions": [
         "Lights, scenes and sensors for your home",
         "States arrive live from your server, with no refresh",
-        "Connect your server, then choose the device",
+        "Every device with its icon and state, and a search",
         "Set the brightness step",
         "Movie night: Cinema scene, then a covered screen"
       ]
@@ -764,7 +764,7 @@
       "id": "com.novydeck.googleassistant",
       "name": "NovyDeck Google Assistant Command",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Send a text command to your Google Home devices via Google Assistant SDK, without Home Assistant.",
       "description_fr": "Envoie une commande écrite aux appareils Google Home via Google Assistant SDK, sans Home Assistant.",
       "summary": "Google Assistant text command",
@@ -812,8 +812,8 @@
         "Create a project in Google Cloud and enable the Google Assistant API.",
         "Set the consent screen to Testing and add your address as a test user.",
         "Create a Desktop application OAuth client and download its JSON file.",
-        "In the key settings, import the file, click Connect and allow access.",
-        "Type the phrase, choose the language and press Test."
+        "In the key settings, import the file, sign in and allow access.",
+        "Type the phrase, choose the language and press Try it."
       ],
       "highlights_fr": [
         "Les points de l'Assistant bougent pendant l'envoi, puis une coche confirme",
@@ -826,8 +826,8 @@
         "Créez un projet dans Google Cloud et activez Google Assistant API.",
         "Mettez l'écran de consentement en mode Test et ajoutez votre adresse comme utilisateur de test.",
         "Créez un client OAuth « Application de bureau » et téléchargez son fichier JSON.",
-        "Dans les réglages de la touche, importez le fichier, cliquez sur Connecter et autorisez l'accès.",
-        "Saisissez la phrase, choisissez la langue et appuyez sur Tester."
+        "Dans les réglages de la touche, importez le fichier, connectez-vous et autorisez l'accès.",
+        "Saisissez la phrase, choisissez la langue et appuyez sur Essayer."
       ],
       "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googleassistant/banner.jpg",
       "screenshots_fr": [
@@ -908,7 +908,7 @@
       "id": "com.novydeck.googlehome",
       "name": "NovyDeck Google Home (experimental)",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Experimental Google Home private API: control one device, a room or selected devices; real-state ON/OFF toggle and supported brightness.",
       "description_fr": "API privée expérimentale Google Home : appareil, pièce ou groupe choisi ; bascule ON/OFF selon état réel et luminosité si disponible.",
       "summary": "Real-state ON/OFF toggle and multi-device groups",
@@ -953,7 +953,7 @@
       "setup": [
         "Drag the action onto a key and enter your Google address.",
         "Follow the settings to get the one-time token. Never share it.",
-        "Choose the device, room or group, then toggle, ON, OFF or brightness."
+        "Choose the device, room or several devices, then what a press does."
       ],
       "highlights_fr": [
         "Commande un appareil, une pièce ou un groupe de 20 appareils au plus",
@@ -964,7 +964,7 @@
       "setup_fr": [
         "Glissez l'action sur une touche et saisissez votre adresse Google.",
         "Suivez les réglages pour obtenir le jeton à usage unique. Ne le partagez jamais.",
-        "Choisissez l'appareil, la pièce ou le groupe, puis bascule, ON, OFF ou luminosité."
+        "Choisissez l'appareil, la pièce ou plusieurs appareils, puis ce que fait un appui."
       ],
       "banner": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googlehome/banner.jpg",
       "screenshots_fr": [
@@ -976,13 +976,13 @@
       "captions_fr": [
         "La fenêtre s'éclaire quand la lumière est allumée",
         "De l'appui à la confirmation : la maison suit la lumière",
-        "Choisissez une pièce, un appareil ou un groupe",
+        "Un appareil, une pièce ou plusieurs appareils",
         "Extinction de la pièce, puis de l'écran"
       ],
       "captions": [
         "The window glows when the light is on",
         "From press to confirmation: the house follows the light",
-        "Choose a room, a device or a group",
+        "One device, a room or several devices",
         "Turn off the room, then the screen"
       ]
     },
@@ -990,7 +990,7 @@
       "id": "com.novydeck.wallpaperengine",
       "name": "NovyDeck Wallpaper Engine",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Official Wallpaper Engine CLI: wallpapers per screen, profiles and shared local-state Pause/Play or Stop/Play controls globally.",
       "description_fr": "CLI officielle Wallpaper Engine : fonds par écran, profils et bascules Pause/Lecture ou Arrêt/Lecture globales à état local partagé.",
       "summary": "Wallpapers, playlists and Pause/Play or Stop/Play",
@@ -1216,7 +1216,7 @@
       "id": "com.novydeck.weather",
       "name": "NovyDeck Weather",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Current weather and daily forecast (today or tomorrow) using Open-Meteo with no API key required. Weather data by Open-Meteo.com (CC BY 4.0).",
       "description_fr": "Météo actuelle et prévisions (aujourd'hui ou demain) via Open-Meteo sans clé API. Données météo par Open-Meteo.com (CC BY 4.0).",
       "summary": "Current weather and forecast via Open-Meteo",
@@ -1307,7 +1307,7 @@
       "id": "com.novydeck.youtube",
       "name": "NovyDeck YouTube Live",
       "author": "NovyDeck",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "See how many people watch your YouTube live stream and send ready-made messages to its chat, from a key.",
       "description_fr": "Voyez combien de personnes regardent votre direct YouTube et envoyez des messages tout prêts dans son chat, depuis une touche.",
       "summary": "Live viewer count and chat messages",
@@ -1407,7 +1407,7 @@
       "id": "com.novydeck.emeet",
       "name": "NovyDeck EMEET Camera",
       "author": "NovyDeck",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Switch lens, adjust the image and the light of your EMEET webcam, or turn the picture black, from a key.",
       "description_fr": "Changez d'objectif, réglez l'image et le voyant de votre webcam EMEET, ou rendez l'image noire, depuis une touche.",
       "summary": "Lens, image, light and black image of an EMEET webcam",
@@ -1522,7 +1522,7 @@
       "id": "com.novydeck.nvidia",
       "name": "NovyDeck NVIDIA",
       "author": "NovyDeck",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Turn NVIDIA Broadcast effects on and off, save instant replays, record, capture and open the Alt+Z and Alt+R panels, from a key.",
       "description_fr": "Allumez les effets de NVIDIA Broadcast, sauvez la relecture instantanée, enregistrez, capturez et ouvrez les panneaux Alt+Z et Alt+R, depuis une touche.",
       "summary": "Broadcast effects, instant replay, recording and Alt+Z overlay",
@@ -1661,7 +1661,7 @@
       "id": "com.novydeck.discord",
       "name": "NovyDeck Discord",
       "author": "NovyDeck",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Mute, deafen, join channels, hang up and set the volume of Discord, from a key.",
       "description_fr": "Coupez le micro ou le casque, rejoignez un salon, raccrochez et réglez le volume de Discord, depuis une touche.",
       "summary": "Microphone, headset, channels and volume of Discord",
