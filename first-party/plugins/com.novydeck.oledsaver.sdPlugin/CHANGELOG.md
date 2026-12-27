@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+- New settings window: the key at the top, choices side by side, lists with a search, less text, undo and back to defaults. Follows the NovyDeck theme from 0.26 / Nouvelle fenêtre de réglages : la touche en haut, les choix côte à côte, des listes avec recherche, moins de texte, annuler et tout remettre par défaut. Suit le thème de NovyDeck à partir de la 0.26.
+- A map of your screens: click the ones to cover / Un plan de vos écrans : cliquez sur ceux à masquer.
+
 ## 1.2.0
 - New key animation: the screen collapses like an old TV, the moon rises and the stars twinkle for as long as a screen is covered / Nouvelle animation de touche : l'écran s'éteint comme un vieux téléviseur, la lune se lève et les étoiles scintillent tant qu'un écran est couvert.
 - The real screen also switches off like an old TV, and opens again smoothly / Le vrai écran s'éteint lui aussi comme un vieux téléviseur, et se rouvre en douceur.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+- New settings window: the key at the top, choices side by side, lists with a search, less text, undo and back to defaults. Follows the NovyDeck theme from 0.26 / Nouvelle fenêtre de réglages : la touche en haut, les choix côte à côte, des listes avec recherche, moins de texte, annuler et tout remettre par défaut. Suit le thème de NovyDeck à partir de la 0.26.
+- One-click update intervals / Fréquences de mise à jour en un clic.
+
 ## 1.1.0
 - Living skies: turning sun, drifting clouds, rain, snow, fog, lightning, stars / Ciels vivants : soleil qui tourne, nuages, pluie, neige, brouillard, éclairs, étoiles.
 - A network failure keeps the last known weather and retries after a minute / Une coupure du réseau garde la dernière météo connue et réessaie au bout d'une minute.

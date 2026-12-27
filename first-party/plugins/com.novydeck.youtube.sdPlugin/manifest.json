@@ -2,7 +2,7 @@
   "Name": "NovyDeck YouTube Live",
   "Description": "Live viewer count and chat messages / Spectateurs du direct et messages dans le chat",
   "Author": "NovyDeck",
-  "Version": "1.0.0",
+  "Version": "1.1.0",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-youtube.exe",
   "Icon": "images/plugin-icon",

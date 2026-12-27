@@ -235,7 +235,7 @@ mod tests {
         let manifest: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/com.novydeck.rtssosd.sdPlugin/manifest.json"))).unwrap();
         let states = manifest["Actions"][0]["States"].as_array().unwrap();
         assert_eq!(states.len(), 2);
-        assert_eq!(manifest["Version"], "1.1.0");
+        assert_eq!(manifest["Version"], "1.2.0");
         // Initial OFF -> press to ON -> re-probe still ON -> press to OFF -> re-probe still OFF.
         for (flags, index, label, asset) in [
             (0, 0, "OSD OFF", "images/osd-off"),

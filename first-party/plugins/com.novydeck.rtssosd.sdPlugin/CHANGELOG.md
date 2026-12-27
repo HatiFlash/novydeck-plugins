@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+- New settings window: the key at the top, choices side by side, lists with a search, less text, undo and back to defaults. Follows the NovyDeck theme from 0.26 / Nouvelle fenêtre de réglages : la touche en haut, les choix côte à côte, des listes avec recherche, moins de texte, annuler et tout remettre par défaut. Suit le thème de NovyDeck à partir de la 0.26.
+
 ## 1.1.0
 - The curve draws itself when the OSD turns on and falls flat when it turns off / La courbe se trace quand l'OSD s'allume et retombe quand il s'éteint.
 - Action names in French / Noms des actions en français.

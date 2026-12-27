@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+- New settings window: the key at the top, choices side by side, lists with a search, less text, undo and back to defaults. Follows the NovyDeck theme from 0.26 / Nouvelle fenêtre de réglages : la touche en haut, les choix côte à côte, des listes avec recherche, moins de texte, annuler et tout remettre par défaut. Suit le thème de NovyDeck à partir de la 0.26.
+- The window tells what the next press will do; ready-made steps, negative included / La fenêtre dit ce que fera le prochain appui ; pas tout prêts, même négatifs.
+
 ## 1.1.0
 - The number rolls to its new value; notes and clipboard show their text on several lines, then a check mark once copied / Le nombre roule vers sa nouvelle valeur ; note et presse-papiers montrent leur texte sur plusieurs lignes, puis une coche une fois copiés.
 - Settings now show only what the chosen action uses / Les réglages ne montrent que ce qui sert à l'action choisie.

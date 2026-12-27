@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+- New settings window: the key at the top, choices side by side, lists with a search, less text, undo and back to defaults. Follows the NovyDeck theme from 0.26 / Nouvelle fenêtre de réglages : la touche en haut, les choix côte à côte, des listes avec recherche, moins de texte, annuler et tout remettre par défaut. Suit le thème de NovyDeck à partir de la 0.26.
+- Example phrases in one click and a language list / Exemples de phrases en un clic et liste de langues.
+- The connection folds away once it is done / La connexion se replie une fois faite.
+
 ## 1.1.0
 - The key shows the command and four dots that dance while it is sent, then a check mark or a cross / La touche affiche la commande et quatre points qui dansent pendant l'envoi, puis une coche ou une croix.
 - Action names in French / Noms des actions en français.

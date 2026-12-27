@@ -2,7 +2,7 @@
   "Name": "NovyDeck Discord",
   "Description": "Microphone, headset, channels and volume of Discord / Micro, casque, salons et volume de Discord",
   "Author": "NovyDeck",
-  "Version": "1.0.0",
+  "Version": "1.1.0",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-discord.exe",
   "Icon": "images/plugin-icon",

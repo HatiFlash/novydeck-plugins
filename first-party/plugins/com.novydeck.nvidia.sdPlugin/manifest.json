@@ -2,7 +2,7 @@
   "Name": "NovyDeck NVIDIA",
   "Description": "NVIDIA Broadcast effects, instant replay, recording, overlay and statistics / Effets NVIDIA Broadcast, relecture instantanée, enregistrement, overlay et statistiques",
   "Author": "NovyDeck",
-  "Version": "1.0.0",
+  "Version": "1.1.0",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-nvidia.exe",
   "Icon": "images/plugin-icon",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0
+- New settings window: the key at the top, choices side by side, lists with a search, less text, undo and back to defaults. Follows the NovyDeck theme from 0.26 / Nouvelle fenêtre de réglages : la touche en haut, les choix côte à côte, des listes avec recherche, moins de texte, annuler et tout remettre par défaut. Suit le thème de NovyDeck à partir de la 0.26.
+- Devices show an icon and a readable state, with a filter by type / Les appareils ont une icône et un état lisible, avec un filtre par type.
+- The connection folds away once it is done / La connexion se replie une fois faite.
+
 ## 1.7.0
 - **Display state** shows the entity name, its value in large type and its unit; a light on glows, a percentage fills a bar, and every change slides into place / **Afficher un état** montre le nom de l'entité, sa valeur en grand et son unité ; une lumière allumée rayonne, un pourcentage remplit une barre et chaque changement glisse à sa place.
 - Action names in French / Noms des actions en français.
