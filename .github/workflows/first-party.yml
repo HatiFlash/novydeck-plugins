@@ -25,6 +25,7 @@ jobs:
       - run: python -m pip install pillow
       - run: cargo build --release --locked
       - run: cargo test --locked
+      - run: python tools/sync_kit.py --check
       - run: node --test homeassistant/tests/presets.test.js
       - run: cargo run --release --locked --bin render-previews
       - run: python tools/make_icons.py

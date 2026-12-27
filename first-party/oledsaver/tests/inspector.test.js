@@ -60,11 +60,12 @@ function createHarness() {
   const ids = {
     screens: makeEl('div'),
     mode: makeEl('select', { value: 'toggle' }),
+    look: makeEl('select', { value: 'black' }),
     closeOnMove: makeEl('input', { type: 'checkbox' }),
     keepFocus: makeEl('input', { type: 'checkbox' }),
     notice: makeEl('div'),
   };
-  const radios = ['others', 'all', 'choose'].map((value) => makeEl('input', { type: 'radio', name: 'scope', value }));
+  const radios = ['others', 'primary', 'all', 'choose'].map((value) => makeEl('input', { type: 'radio', name: 'scope', value }));
   const sent = [];
   let wsInstance = null;
 
