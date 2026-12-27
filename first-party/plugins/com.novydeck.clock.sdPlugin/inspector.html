@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clock settings</title><link rel="stylesheet" href="inspector.css">
 <style>#presets{margin:-8px 0 0}#presets .k-chip{flex:1 0 62px}</style>
-<body data-tint="#4a8ade" data-name="Clock plugin|Plugin Horloge">
+<body data-name="Clock plugin|Plugin Horloge">
 <h1 data-i18n="title"></h1>
 <section class="card" data-for="clock"><div class="field"><label data-i18n="format"></label><div class="segments"><label><input name="format" type="radio" value="false" checked><span>24 h · 18:30</span></label><label><input name="format" type="radio" value="true"><span>12 h · 6:30</span></label></div></div><div class="field k-line"><label class="switch"><input id="showDate" type="checkbox"><span data-i18n="date"></span></label></div></section>
 <section class="card" data-for="timer"><div class="k-label" data-i18n="presets"></div><div class="k-chips" id="presets"></div><div class="row"><div class="field"><label for="minutes" data-i18n="minutes"></label><input id="minutes" type="number" min="0" max="1440" step="1" value="5" data-unit="min"></div><div class="field"><label for="seconds" data-i18n="seconds"></label><input id="seconds" type="number" min="0" max="59" step="1" value="0" data-unit="s"></div></div><div id="error" class="error" role="alert"></div></section>

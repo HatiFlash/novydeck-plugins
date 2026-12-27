@@ -1,22 +1,20 @@
 /* Habillage commun des fenêtres de réglages. Fichier d'origine : first-party/kit, copié par tools/sync_kit.py. */
-:root{color-scheme:dark;--bg:#111723;--card:#18202e;--sunken:#0c121c;--over:#1e2737;--line:#253044;--border:#3a465b;--ink:#eff3f9;--soft:#c7d1df;--muted:#93a0b5;--accent:#4f8cff;--on-accent:#fff;--good:#34d399;--warn:#f5b84b;--bad:#ff7b93;--tint:#4f8cff;--ease:cubic-bezier(.2,.9,.3,1.25)}
+:root{color-scheme:dark;--bg:#111723;--card:#18202e;--sunken:#0c121c;--over:#1e2737;--line:#253044;--border:#3a465b;--ink:#eff3f9;--soft:#c7d1df;--muted:#93a0b5;--accent:#4f8cff;--on-accent:#fff;--good:#34d399;--warn:#f5b84b;--bad:#ff7b93;--ease:cubic-bezier(.2,.9,.3,1.25)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{background:var(--bg);scrollbar-color:var(--border) transparent;scrollbar-width:thin}
 body{margin:0;padding:0 18px 22px;background:var(--bg);color:var(--ink);font:14px/1.45 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased;user-select:none;cursor:default}
 body>h1,body>h2{margin:0}
 
 /* En-tête : la touche, son nom, l'état. */
-.k-head{position:relative;display:flex;align-items:center;gap:16px;margin:0 -18px 4px;padding:20px 18px 18px;isolation:isolate}
-.k-glow{position:absolute;inset:0 0 -70px;z-index:-1;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(#000 20%,transparent);mask-image:linear-gradient(#000 20%,transparent);background:linear-gradient(100deg,color-mix(in srgb,var(--tint) 34%,transparent),color-mix(in srgb,var(--tint) 10%,transparent) 75%)}
-.k-glow img{position:absolute;left:-60px;top:-110px;width:320px;height:320px;filter:blur(46px) saturate(1.5);opacity:.42}
-.k-key{position:relative;flex:none;width:78px;height:78px;padding:0;margin:0;border:0;border-radius:18px;background:#05070b;box-shadow:0 0 0 1px rgba(255,255,255,.10),0 10px 26px rgba(0,0,0,.45);overflow:hidden;transition:transform .28s var(--ease)}
+.k-head{position:relative;display:flex;align-items:center;gap:14px;margin:0 -18px 14px;padding:18px 18px 16px;border-bottom:1px solid var(--line)}
+.k-key{position:relative;flex:none;width:56px;height:56px;padding:0;margin:0;border:0;border-radius:13px;background:#05070b;box-shadow:0 0 0 1px var(--line);overflow:hidden;transition:transform .28s var(--ease)}
 .k-key img{display:block;width:100%;height:100%;object-fit:cover}
 button.k-key{cursor:pointer}button.k-key:hover{transform:scale(1.05)}button.k-key:active,.k-key.k-pressed{transform:scale(.92)}
-.k-key span{position:absolute;inset:auto 2px 5px;text-align:center;color:#fff;font:600 13px/1.1 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;white-space:pre;text-shadow:0 1px 3px #000}
+.k-key span{position:absolute;inset:auto 1px 4px;text-align:center;color:#fff;font:600 10px/1.1 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;white-space:pre;text-shadow:0 1px 3px #000}
 .k-text{flex:1;min-width:0}
-.k-head h1{margin:0;padding-right:72px;font:600 21px/1.2 'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;letter-spacing:-.01em;overflow-wrap:anywhere}
-.k-sub{margin:3px 0 0;color:var(--soft);font-size:13px}
-.k-tools{position:absolute;right:14px;top:16px;display:flex;gap:4px}
+.k-head h1{margin:0;padding-right:72px;font:600 19px/1.25 'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;letter-spacing:-.01em;overflow-wrap:anywhere}
+.k-sub{margin:2px 0 0;color:var(--muted);font-size:13px}
+.k-tools{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:flex;gap:4px}
 .k-tool{width:32px;height:32px;padding:0;margin:0;border:0;border-radius:10px;background:transparent;color:var(--soft);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s,opacity .2s}
 .k-tool:hover{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}
 .k-tool:disabled{opacity:.28;background:none;cursor:default}.k-tool.k-armed{min-height:0;width:auto;padding:0 11px 0 8px;gap:6px;grid-auto-flow:column;background:color-mix(in srgb,var(--bad) 22%,var(--bg));color:var(--bad);font-size:12.5px;font-weight:600}

@@ -76,7 +76,7 @@
     const calm = () => { clearTimeout(armed); armed = 0; reset.classList.remove('k-armed'); reset.replaceChildren(svg('reset')); };
     reset.onclick = () => { if (!armed) { reset.classList.add('k-armed'); reset.append(words.sure); armed = setTimeout(calm, 3500); return; } calm(); history.push(current); apply({}); };
     const tools = el('div', 'k-tools', saved, undo, reset);
-    const glow = el('div', 'k-glow', pic()); head = el('header', 'k-head', glow, key, text, tools);
+    head = el('header', 'k-head', key, text, tools);
     document.body.prepend(head);
     document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/^(textarea|input)$/i.test(e.target.tagName)) undo.click(); });
   }
@@ -184,7 +184,6 @@
   function ready() {
     // L'application ajoute son propre style aux pages ordinaires : celles-ci ont déjà le leur.
     document.getElementById('novydeck-pi-theme')?.remove();
-    if (document.body.dataset.tint) document.documentElement.style.setProperty('--tint', document.body.dataset.tint);
     const page = window.connectElgatoStreamDeckSocket; if (typeof page !== 'function') return;
     window.connectElgatoStreamDeckSocket = (port, uuid, register, infoText, actionText) => {
       const info = start(infoText, actionText); page(port, uuid, register, infoText, actionText); dress(document); header(info); later();
