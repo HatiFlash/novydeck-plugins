@@ -36,6 +36,12 @@ def local(value, lang):
     return value
 
 
+def closest(keys, action, settings=None):
+    """La touche de cette action dont les réglages ressemblent le plus à ceux de la fenêtre montrée."""
+    same = [k for k in keys if k["action"].endswith("." + action)]
+    return max(same, key=lambda k: sum((settings or {}).get(n) == v for n, v in k["settings"].items()), default=None)
+
+
 class Maker:
     def __init__(self, args):
         self.faces, self.work = Path(args.faces).resolve(), Path(args.work).resolve()
@@ -92,8 +98,8 @@ class Maker:
                 base = self.work / f"{name}-{LANGS[lang]}"
                 keys = self.keys(plugin["keys"], lang)
                 # La touche choisie est celle dont la fenêtre de réglages est montrée.
-                shown = plugin["settings"][0][0] if plugin["settings"] else plugin["keys"][0]["action"].rsplit(".", 1)[1]
-                chosen = next(k["at"] for k in keys if k["action"].endswith("." + shown))
+                shown = plugin["settings"][0][:2] if plugin["settings"] else (plugin["keys"][0]["action"].rsplit(".", 1)[1],)
+                chosen = keys[plugin["keys"].index(closest(plugin["keys"], *shown))]["at"]
                 scenes.append(self.window(name, lang, f"{base}-deck.png", keys=keys, selected=chosen))
                 if plugin["film"]:
                     # Une action dont le plugin dessine lui-même la touche.
@@ -103,10 +109,11 @@ class Maker:
                 if plugin.get("steps"):
                     scenes.append(self.window(name, lang, f"{base}-steps.png", keys=[{"at": 5, "label": plugin["profile"]}],
                                               steps=plugin["steps"][1], block=len(plugin["steps"][1]) - 1))
-                for i, (action, settings, messages, _, *scroll) in enumerate(plugin["settings"]):
+                for i, (action, settings, messages, _) in enumerate(plugin["settings"]):
+                    drawn = closest([k for k in plugin["keys"] if k["face"]], action, settings) or {}
                     pages.append(local({"folder": self.stage(name), "action": f"com.novydeck.{name}.{action}", "lang": LANGS[lang],
                                         "settings": settings, "messages": messages(lang) if messages else [],
-                                        "scroll": scroll[0] if scroll else 0, "out": f"{base}-set{i}.png"}, lang))
+                                        "face": self.face(drawn.get("face"), lang), "out": f"{base}-set{i}.png"}, lang))
         return scenes, pages
 
     def run(self):
@@ -139,7 +146,7 @@ class Maker:
         image = Image.open(f"{base}-deck.png").convert("RGB")
         page = Image.open(f"{base}-set{index}.png").convert("RGB")
         bar, scale = 32, 1.25
-        window = Image.new("RGB", (page.width, page.height + bar), (32, 32, 32))
+        window = Image.new("RGB", (page.width, page.height + bar), page.getpixel((2, 2)))
         window.paste(page, (0, bar))
         draw = ImageDraw.Draw(window)
         icon = Image.open(self.icon(name)).convert("RGBA").resize((16, 16), Image.Resampling.LANCZOS)

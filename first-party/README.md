@@ -29,7 +29,7 @@ FR : Ajoutez deux blocs OLED Saver en mode ON, un par écran, puis un bloc Écla
 
 ## New in 1.0.4 / Nouveautés 1.0.4
 
-**Google Home:** choose **Toggle ON/OFF** to read and invert the device's real state. Select **Group (selected devices)** and use **+** to add up to 20 devices from the same home, or **−** to remove one. For groups and rooms, all ON turns all OFF; otherwise all turn ON. Missing state or an unsupported target blocks the whole update before any write. Saved single-device settings and encrypted credentials are preserved.
+**Google Home:** choose **Toggle ON/OFF** to read and invert the device's real state. Select **Several devices** and switch on up to 20 devices from the same home. For groups and rooms, all ON turns all OFF; otherwise all turn ON. Missing state or an unsupported target blocks the whole update before any write. Saved single-device settings and encrypted credentials are preserved.
 
 **Google Home :** choisissez **Basculer ON/OFF** pour lire et inverser l'état réel. Sélectionnez **Groupe (appareils choisis)** puis **+** pour ajouter jusqu'à 20 appareils de la même maison, ou **−** pour en retirer un. Groupe/pièce : tous allumés → tous éteints ; sinon tous allumés. Un état inconnu ou un appareil incompatible bloque l'envoi avant toute écriture. Les réglages existants et la connexion chiffrée sont conservés.
 
