@@ -2,9 +2,9 @@
   "plugins": [
     {
       "id": "com.novydeck.clock",
-      "version": "1.1.0",
-      "sha256": "d4bf5afdab854956a28e9296e216be6c9241e9192053e5fe2c7a0085ed291c0d",
-      "date": "2026-12-25T00:27:30.559155+00:00",
+      "version": "1.2.0",
+      "sha256": "a8568ade2559c9eade7a5fc658704889b062fe0a20fa1a652d7e7b9c9ab76fbc",
+      "date": "2026-12-28T09:22:18.265117+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -15,15 +15,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 1901924,
-      "unpacked_bytes": 3838973
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 1896524,
+      "unpacked_bytes": 3828368
     },
     {
       "id": "com.novydeck.counter",
-      "version": "1.1.0",
-      "sha256": "904545ece6834251797b49312ff16482f3fb7f29949b5c121a3abe9677c64e81",
-      "date": "2026-12-25T00:27:31.947241+00:00",
+      "version": "1.2.0",
+      "sha256": "442651e8664fe65a6313414b6e89fc8417f69caaf42e45a9444bfe06ab99961a",
+      "date": "2026-12-28T09:22:19.483465+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -34,15 +36,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 1872827,
-      "unpacked_bytes": 3806640
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 1871324,
+      "unpacked_bytes": 3797379
     },
     {
       "id": "com.novydeck.sysmonitor",
       "version": "1.1.2",
       "sha256": "9c25466ad7ef7aecb31090ec922802f3cd2c1ccf2f0e887cf46253f3d1795d9a",
-      "date": "2026-12-25T00:27:33.052096+00:00",
+      "date": "2026-12-28T09:22:20.397871+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -61,7 +65,7 @@
       "id": "com.novydeck.nowplaying",
       "version": "1.1.0",
       "sha256": "a7b1fc26ad348019adff513c1a69867c73575dd3e023096b1f93296e5b6250e6",
-      "date": "2026-12-25T00:27:34.161502+00:00",
+      "date": "2026-12-28T09:22:21.298592+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -78,9 +82,9 @@
     },
     {
       "id": "com.novydeck.oledsaver",
-      "version": "1.2.0",
-      "sha256": "7ce7defabc3c4ebe8d75654fe35f85f70c1b5291e534ab92815e62bdcda9146c",
-      "date": "2026-12-25T00:27:35.293945+00:00",
+      "version": "1.3.0",
+      "sha256": "37e6b26327d886011eebac48d8d095ed9a595842d731785ffffb7817fed1c9c8",
+      "date": "2026-12-28T09:22:22.248588+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -91,15 +95,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 1414820,
-      "unpacked_bytes": 2938300
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 1413489,
+      "unpacked_bytes": 2926532
     },
     {
       "id": "com.novydeck.rtssosd",
-      "version": "1.1.0",
-      "sha256": "cba667225476d5472601ee1afc6e2cd3da80643989e23a5eabf5602fc033663c",
-      "date": "2026-12-25T00:27:36.384756+00:00",
+      "version": "1.2.0",
+      "sha256": "d72f394a312d2f64f019760d0e956bd472149a2183a2626df951bf4a9812981d",
+      "date": "2026-12-28T09:22:23.208426+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -110,15 +116,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 1824846,
-      "unpacked_bytes": 3718436
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 1829709,
+      "unpacked_bytes": 3731496
     },
     {
       "id": "com.novydeck.signalrgb",
-      "version": "1.1.0",
-      "sha256": "c9425059efcc02de7875ed9ee4ba543f2fb5f13281643a0c1dfaa912328bb6ee",
-      "date": "2026-12-25T00:27:37.505218+00:00",
+      "version": "1.2.0",
+      "sha256": "74b578254ec0652c8f1dfba0a5057ec201622beadaca024a6f85b1f6c44974c9",
+      "date": "2026-12-28T09:22:24.479982+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -129,15 +137,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 1813399,
-      "unpacked_bytes": 3719024
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 1813099,
+      "unpacked_bytes": 3705055
     },
     {
       "id": "com.novydeck.homeassistant",
-      "version": "1.7.0",
-      "sha256": "2c103f6cd6be0a1b1bbc87883f2f57762d45c418a836ff2c91b1080429c35984",
-      "date": "2026-12-25T00:27:38.629851+00:00",
+      "version": "1.8.0",
+      "sha256": "1775cba4b8c1f89b057f4e7fe5233e52d7b9c032c1717c765a6ac93042ae16e0",
+      "date": "2026-12-28T09:22:25.370046+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -148,15 +158,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 3813462,
-      "unpacked_bytes": 8429291
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 3796871,
+      "unpacked_bytes": 8384265
     },
     {
       "id": "com.novydeck.googleassistant",
-      "version": "1.1.0",
-      "sha256": "f39e256d31a641773edf0980d604534fec7e861b9e7d262a44bfc0ffc8037896",
-      "date": "2026-12-25T00:27:40.219715+00:00",
+      "version": "1.2.0",
+      "sha256": "0c02f867c6352da4307b910aa3878d8af39a4732a19d79a6cdbbec2db54c9cdd",
+      "date": "2026-12-28T09:22:26.555532+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -167,15 +179,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 3236502,
-      "unpacked_bytes": 7373266
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 3226109,
+      "unpacked_bytes": 7342410
     },
     {
       "id": "com.barraider.stopwatch",
       "version": "1.1",
       "sha256": "f7551a2b535c1956849c491369b1d85f4b9891edcd1ce759fbcc6fdc24c5f1dc",
-      "date": "2026-12-25T00:27:41.438298+00:00",
+      "date": "2026-12-28T09:22:27.577078+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -236,9 +250,9 @@
     },
     {
       "id": "com.novydeck.googlehome",
-      "version": "1.1.0",
-      "sha256": "4fdaa2e77d7d471383df2edb3c5f80eb6577856cac1387e6d753458b50ea733b",
-      "date": "2026-12-25T00:27:45.413843+00:00",
+      "version": "1.2.0",
+      "sha256": "fec58e697f5d2766430629a645e71588561e2f79fda10c25a8207e82775f6757",
+      "date": "2026-12-28T09:22:30.847439+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -249,15 +263,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 2436703,
-      "unpacked_bytes": 5627673
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 2432918,
+      "unpacked_bytes": 5617679
     },
     {
       "id": "com.novydeck.wallpaperengine",
-      "version": "1.1.0",
-      "sha256": "3c915cae531068c74006569ab7a7bc038f1481a80dc42222e1fab8d4759e8f03",
-      "date": "2026-12-25T00:27:46.527422+00:00",
+      "version": "1.2.0",
+      "sha256": "2bb593be032ac74e4c2d1de3d4fb4f8c56d18870019c942e62af844a5a1d1225",
+      "date": "2026-12-28T09:22:31.788756+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -268,15 +284,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 1581606,
-      "unpacked_bytes": 3104065
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 1606634,
+      "unpacked_bytes": 3150129
     },
     {
       "id": "com.novydeck.pcactivity",
       "version": "0.2.0",
       "sha256": "04b997d1b33043a24102dcd5fca0185987abdaf0a082b4079c2ab16b732f798e",
-      "date": "2026-12-25T00:27:48.140850+00:00",
+      "date": "2026-12-28T09:22:32.794336+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -293,9 +311,9 @@
     },
     {
       "id": "com.novydeck.weather",
-      "version": "1.1.0",
-      "sha256": "fc78a26691d8218820fb879d4de0f828c0816134ae0ac5d857317e3f52d85f76",
-      "date": "2026-12-25T00:27:49.201553+00:00",
+      "version": "1.2.0",
+      "sha256": "43d2a8e6c669baa80a6c2c18aab62b3060f8ea72362d8527a8b510e6563dc3a7",
+      "date": "2026-12-28T09:22:33.814197+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -306,15 +324,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 2906339,
-      "unpacked_bytes": 6507138
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 2890926,
+      "unpacked_bytes": 6472146
     },
     {
       "id": "com.novydeck.youtube",
-      "version": "1.0.0",
-      "sha256": "95bc1875e90cb537f5166e0921da4582bda45f9fdd6ba717f89b735fc83c3194",
-      "date": "2026-12-25T00:27:50.382667+00:00",
+      "version": "1.1.0",
+      "sha256": "d70b5ff4cc34d78888b337dbd4ff4a2afeea131b45e6e2ec1d0021dae784ac01",
+      "date": "2026-12-28T09:22:34.761523+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -325,15 +345,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 2994575,
-      "unpacked_bytes": 6689175
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 3008652,
+      "unpacked_bytes": 6726687
     },
     {
       "id": "com.novydeck.emeet",
-      "version": "1.1.0",
-      "sha256": "2f88f50bc1660550c07e5c72149660f30f883625b30f6e648aedfbb0c1b4d286",
-      "date": "2026-12-25T00:27:51.586982+00:00",
+      "version": "1.2.0",
+      "sha256": "31ebe03c4902c0671186292b389379df1e8ad9af4cbf34d599539cc5ff1e425b",
+      "date": "2026-12-28T09:22:35.818960+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -344,15 +366,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 1987135,
-      "unpacked_bytes": 4015079
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 1999235,
+      "unpacked_bytes": 4053815
     },
     {
       "id": "com.novydeck.nvidia",
-      "version": "1.0.0",
-      "sha256": "f07ff53503c11eb8b54a1b76059ec8469df8b55d99c034a974cd1ca93f291be3",
-      "date": "2026-12-25T00:27:52.714653+00:00",
+      "version": "1.1.0",
+      "sha256": "7b2bc19c8fb2e77675279660b82dc556a59cebaba1d4d5b2dc80bf86350c9378",
+      "date": "2026-12-28T09:22:36.729515+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -363,15 +387,17 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 2020525,
-      "unpacked_bytes": 4022059
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 2032389,
+      "unpacked_bytes": 4060269
     },
     {
       "id": "com.novydeck.discord",
-      "version": "1.0.0",
-      "sha256": "5baa2a308a46320edaecb1e01386252ea3687065e52c13790eedcbd524b87749",
-      "date": "2026-12-25T00:27:53.841898+00:00",
+      "version": "1.1.0",
+      "sha256": "50212f22f3f5f382a934e637ff8ddedb022a13f837e9bd8f82add5f854e981c2",
+      "date": "2026-12-28T09:22:37.728102+00:00",
       "defender": "clean",
       "findings": [
         {
@@ -382,9 +408,11 @@
         }
       ],
       "verdict": "passed",
-      "urls": [],
-      "archive_bytes": 3004770,
-      "unpacked_bytes": 6671307
+      "urls": [
+        "http://www.w3.org/2000/svg"
+      ],
+      "archive_bytes": 3016522,
+      "unpacked_bytes": 6709198
     }
   ]
 }
