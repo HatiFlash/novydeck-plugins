@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+- The map of your screens matches Windows when a screen is scaled (125 %, 150 %…): true size, position and resolution / Le plan des écrans correspond à Windows quand un écran est agrandi (125 %, 150 %…) : vraie taille, vraie position, vraie résolution.
+- The starry night and the clock are sharp on scaled screens / La nuit étoilée et l'heure sont nettes sur les écrans agrandis.
+
 ## 1.3.0
 - New settings window: the key at the top, choices side by side, lists with a search, less text, undo and back to defaults. Follows the NovyDeck theme from 0.26 / Nouvelle fenêtre de réglages : la touche en haut, les choix côte à côte, des listes avec recherche, moins de texte, annuler et tout remettre par défaut. Suit le thème de NovyDeck à partir de la 0.26.
 - A map of your screens: click the ones to cover / Un plan de vos écrans : cliquez sur ceux à masquer.

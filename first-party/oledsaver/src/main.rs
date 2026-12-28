@@ -811,7 +811,19 @@ impl Plugin for Saver<Win32Backend> {
         Ok(playing)
     }
 }
+/// Vraies coordonnées des écrans : sans cela, Windows réduit la taille d'un écran agrandi
+/// (3840 × 2160 à 150 % devient 2560 × 1440) sans déplacer ses voisins, et le plan est faux.
+fn real_pixels() {
+    use windows_sys::Win32::UI::HiDpi::{
+        SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    // SAFETY: called first in main, before any window or screen query.
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+}
 fn main() {
+    real_pixels();
     if let Err(e) = novydeck_sdk::run(Saver::<Win32Backend>::default()) {
         eprintln!("oledsaver: {e}");
         std::process::exit(1)
@@ -820,6 +832,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn screens_are_read_in_real_pixels() {
+        use windows_sys::Win32::Graphics::Gdi::{
+            EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
+        };
+        real_pixels();
+        for screen in monitors() {
+            let name: Vec<u16> = screen.name.encode_utf16().chain([0]).collect();
+            let mut mode: DEVMODEW = unsafe { zeroed() };
+            mode.dmSize = size_of::<DEVMODEW>() as u16;
+            if unsafe { EnumDisplaySettingsW(name.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode) } == 0
+            {
+                continue;
+            }
+            let at = unsafe { mode.Anonymous1.Anonymous2.dmPosition };
+            let r = screen.rect;
+            assert_eq!(
+                (r.left, r.top, r.right - r.left, r.bottom - r.top),
+                (
+                    at.x,
+                    at.y,
+                    mode.dmPelsWidth as i32,
+                    mode.dmPelsHeight as i32
+                ),
+                "{}",
+                screen.name
+            );
+        }
+    }
     fn at(n: &str, x: i32, primary: bool) -> Screen {
         Screen {
             name: n.into(),
