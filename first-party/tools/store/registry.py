@@ -19,7 +19,7 @@ URL = "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-p
 images, faces = Path(sys.argv[1]), Path(sys.argv[2])
 only = sys.argv[3].split(",") if len(sys.argv) > 3 else list(PLUGINS)
 # Face montrée pour une action absente de la scène principale.
-FACES = {"homeassistant.state": "state-sensor", "wallpaperengine.stop": "wallpaper-stop"}
+FACES = {"homeassistant.state": "state-sensor", "wallpaperengine.stop": "wallpaper-stop", "eurotruck.gear": "truck-up"}
 
 
 def captions(plugin, lang):

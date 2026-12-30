@@ -21,7 +21,7 @@ const BANNERS = {
   wallpaperengine: ['wallpaper', 'wallpaper-playlist', 'wallpaper-pause', 'wallpaper-next', 'wallpaper-mute'],
   pcactivity: ['activity', 'activity-game', 'activity-away'],
   'com.barraider.stopwatch': ['com.barraider.stopwatch-1', 'com.barraider.stopwatch-2', 'com.barraider.stopwatch-0'],
-  youtube: ['viewers', 'chat-send@34', 'chat', 'viewers-off', 'chat-links'],
+  youtube: ['viewers', 'chat-send@34', 'videos', 'chat', 'chat-links'],
   emeet: ['camera-tele', 'camera-brighter', 'camera-light-pink', 'camera-black', 'camera-light'],
   nvidia: ['nvidia-noise', 'nvidia-more-blur', 'nvidia-replay', 'nvidia-eyes', 'nvidia-stats'],
   eurotruck: ['truck-horn', 'truck-lights', 'truck-left', 'truck-park', 'truck-engine'],

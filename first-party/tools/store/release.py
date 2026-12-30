@@ -32,7 +32,9 @@ def update(entry, tag):
     code = json.loads((ROOT / "first-party/plugins" / f"{name}.sdPlugin/manifest.json").read_text("utf-8"))["Version"]
     if code != wanted:
         raise SystemExit(f"{name} : le catalogue annonce {wanted}, le code est en {code}")
-    if archive(entry["download"], name)[0] == wanted:
+    # Un nouveau plugin attend sa première empreinte, remplie de zéros.
+    first = entry["sha256"] == "0" * 64
+    if not first and archive(entry["download"], name)[0] == wanted:
         return None
     url = f"https://github.com/HatiFlash/novydeck-plugins/releases/download/{tag}/{name}.streamDeckPlugin"
     version, digest = archive(url, name)
