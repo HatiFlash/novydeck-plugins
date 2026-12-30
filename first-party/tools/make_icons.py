@@ -21,7 +21,7 @@ IMAGES = {
     "googlehome": {"control": "Home"},
     "wallpaperengine": {"wallpaper": "Picture", "playlist": "MusicMenu", "next": "GoEnd", "profile": "User", "pause": "Pause", "play": "Play", "stop": "Square", "mute": "VolumeMute", "unmute": "VolumeNotice"},
     "weather": {"current": "SunOne", "forecast": "Cloudy"},
-    "youtube": {"viewers": "PreviewOpen", "chat": "Message"},
+    "youtube": {"viewers": "PreviewOpen", "chat": "Message", "videos": "Play"},
     "emeet": {"lens": "ReverseLens", "adjust": "Brightness", "light": "Platte", "cut": "MonitorCamera", "reset": "Undo"},
     "eurotruck": {"lights": "HEADLIGHT", "signal": "TURNLEFT", "horn": "HORN", "engine": "ENGINE", "brake": "PARKBRAKE", "cruise": "CRUISE", "gear": "GEARUP", "truck": "WIPER", "trip": "MAP"},
     "nvidia": {"effect": "Microphone", "level": "Brightness", "replay": "ReplayMusic", "record": "VideoTwo", "screenshot": "ScreenshotOne", "overlay": "Layers", "stats": "ChartHistogram", "tool": "Filter"},

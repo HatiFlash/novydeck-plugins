@@ -1,17 +1,20 @@
 # NovyDeck YouTube Live
 
-EN: See how many people watch your YouTube live stream, and send ready-made messages to its chat, from your deck.
+EN: See how many people watch your YouTube live stream, send ready-made messages to its chat, and follow the new videos of a channel, from your deck.
 
-FR : Voyez combien de personnes regardent votre direct YouTube et envoyez des messages tout prêts dans son chat, depuis votre deck.
+FR : Voyez combien de personnes regardent votre direct YouTube, envoyez des messages tout prêts dans son chat et suivez les nouvelles vidéos d'une chaîne, depuis votre deck.
 
 ## Keys / Touches
 
 - **Live Viewers / Spectateurs du direct**: the current count, refreshed every 15 seconds, with the last ten minutes as a curve. A press opens the live stream; without one, it checks again at once. / Le nombre actuel, relu toutes les 15 secondes, et la courbe des dix dernières minutes. Un appui ouvre le direct ; s'il n'y en a pas, il vérifie tout de suite.
 - **Send to Chat / Envoyer dans le chat**: sends your message (200 characters at most) under your name. Nothing is ever sent without a press. / Envoie votre message (200 caractères au plus) sous votre nom. Rien n'est jamais envoyé sans appui.
+- **New Videos / Nouvelles vidéos**: how many videos a channel has put online since your last press, checked every 5 minutes. A press opens the channel, or its latest video, and starts again from zero. No account needed. / Combien de vidéos une chaîne a mises en ligne depuis votre dernier appui, vérifié toutes les 5 minutes. Un appui ouvre la chaîne, ou sa dernière vidéo, et repart de zéro. Sans compte.
 
-Both use your own current live stream, or any other one if you paste its link. / Les deux suivent votre direct en cours, ou un autre si vous collez son lien.
+The first two use your own current live stream, or any other one if you paste its link. / Les deux premières suivent votre direct en cours, ou un autre si vous collez son lien.
 
 ## Setup / Mise en place
+
+Only for the live stream keys. / Seulement pour les touches du direct.
 
 YouTube asks every app for its own Google credentials. They are free, and you create them once. / YouTube demande à chaque application ses propres identifiants Google. Ils sont gratuits et se créent une seule fois.
 
@@ -31,6 +34,7 @@ The only YouTube permission that allows writing in a chat (`youtube.force-ssl`) 
 
 ## Limits / Limites
 
+- New Videos counts up to 15, the most YouTube gives, Shorts and live streams included. / Nouvelles vidéos compte jusqu'à 15, le maximum donné par YouTube, Shorts et directs compris.
 - Google gives each project 10,000 free units a day. A reading costs 1, a message 20: a live stream followed all day (5,760) still leaves room for about 200 messages. / Google offre 10 000 unités par jour et par projet. Une lecture en coûte 1, un message 20 : un direct suivi toute la journée (5 760) laisse encore environ 200 messages.
 - `—` instead of a number: YouTube gives no count, because nobody is watching yet or because the count is hidden on the video. / « — » à la place du nombre : YouTube n'en donne pas, car personne ne regarde encore ou le compteur est masqué sur la vidéo.
 - Not yet tried on a real live stream: checked against a simulated YouTube server. / Pas encore essayé sur un vrai direct : vérifié avec un serveur YouTube simulé.

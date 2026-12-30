@@ -94,6 +94,17 @@ test('pages de réglages', { skip: pw ? false : 'Playwright absent' }, async t =
     await page.close();
   });
 
+  await t.test('YouTube : changer de chaîne repart d’un compte neuf, changer l’appui garde le repère', async () => {
+    const { page } = await open(browser, find('youtube.videos'), 'fr', { channel: '@avant', seen: '2026' });
+    assert.equal(await page.locator('#account').isVisible(), false, 'aucun compte demandé');
+    await page.locator('.k-seg div', { hasText: 'dernière vidéo' }).click();
+    assert.deepEqual((await saved(page)).at(-1), { channel: '@avant', seen: '2026', open: 'video' });
+    await page.locator('#channel').fill('@apres');
+    await page.locator('#channel').blur();
+    assert.deepEqual((await saved(page)).at(-1), { channel: '@apres', open: 'video' });
+    await page.close();
+  });
+
   await t.test('annuler revient en arrière, puis tout remettre demande confirmation', async () => {
     const { page } = await open(browser, find('counter.counter'), 'fr', { step: 2, value: 10, reset: 5 });
     const [undo, reset] = [page.locator('.k-tool').nth(0), page.locator('.k-tool').nth(1)];

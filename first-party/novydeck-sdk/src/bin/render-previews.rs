@@ -288,6 +288,15 @@ fn main() -> Result<(), String> {
         let count = 121 + (7.0 * novydeck_sdk::face::ease_in_out(t / 0.7)) as u32;
         faces::viewers(Some(&count.to_string()), &crowd, t / 0.8)
     })?;
+    out.film("videos", 1.2, 1.15, |t| {
+        faces::videos("3", "NovyDeck", ease_in_out((t / 0.35).min(1.0)))
+    })?;
+    out.film("videos-none", 0.1, 0.0, |_| {
+        faces::videos("0", "NovyDeck", 0.0)
+    })?;
+    out.film("videos-off", 0.1, 0.0, |_| {
+        faces::videos_off(tr("Chaîne à choisir", "Pick a channel"))
+    })?;
     out.film("viewers-off", 0.1, 0.0, |_| {
         faces::viewers_off(tr("Pas de direct", "Not live"))
     })?;

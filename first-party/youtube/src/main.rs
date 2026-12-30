@@ -1,6 +1,8 @@
-//! Touches YouTube : spectateurs du direct, et messages envoyés dans son chat.
+//! Touches YouTube : spectateurs du direct, messages dans son chat, nouvelles vidéos d'une chaîne.
 mod api;
+mod feed;
 mod google;
+mod videos;
 
 use api::{Api, Live};
 use google::Login;
@@ -23,6 +25,7 @@ use std::{
 
 const VIEWERS: &str = "com.novydeck.youtube.viewers";
 const CHAT: &str = "com.novydeck.youtube.chat";
+const VIDEOS: &str = "com.novydeck.youtube.videos";
 /// Une lecture toutes les 15 s : 5 760 unités pour un jour entier sur les 10 000 offertes.
 const LIVE_EVERY: Duration = Duration::from_secs(15);
 /// Sans direct, il suffit de regarder de temps en temps si l'un commence.
@@ -219,6 +222,7 @@ struct YouTube {
     rx: Receiver<Done>,
     keys: HashMap<String, Key>,
     watches: HashMap<String, Watch>,
+    videos: videos::Videos,
     connected: bool,
     pending: bool,
     /// Change à chaque connexion ou déconnexion : une ancienne demande d'accès s'arrête.
@@ -234,6 +238,7 @@ impl YouTube {
             rx,
             keys: HashMap::new(),
             watches: HashMap::new(),
+            videos: videos::Videos::new(),
             connected,
             pending: false,
             generation: Arc::default(),
@@ -392,9 +397,25 @@ impl Plugin for YouTube {
                 self.follow();
                 sdk.title(ctx, "")?;
             }
+            "willAppear" if event.action == VIDEOS => {
+                self.videos.set(ctx, event.settings(), sdk)?;
+                sdk.title(ctx, "")?;
+            }
             "willDisappear" => {
+                self.videos.remove(ctx);
                 self.keys.remove(ctx);
                 self.follow();
+            }
+            "didReceiveSettings" if self.videos.has(ctx) => {
+                self.videos.set(ctx, event.settings(), sdk)?;
+            }
+            "propertyInspectorDidAppear" | "sendToPlugin" if self.videos.has(ctx) => {
+                self.videos.tell(ctx, sdk)?;
+            }
+            "keyDown" if self.videos.has(ctx) => {
+                if self.videos.press(ctx, sdk).is_err() {
+                    sdk.alert(ctx)?;
+                }
             }
             "didReceiveSettings" => {
                 if let Some(key) = self.keys.get_mut(ctx) {
@@ -419,6 +440,7 @@ impl Plugin for YouTube {
         Ok(())
     }
     fn tick(&mut self, sdk: &mut Client) -> Result<(), String> {
+        self.videos.tick(sdk)?;
         while let Ok(done) = self.rx.try_recv() {
             match done {
                 Done::Looked(video, state) => {
@@ -457,7 +479,7 @@ impl Plugin for YouTube {
     }
     fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
         let motion = face::motion();
-        let mut playing = false;
+        let mut playing = self.videos.frame(sdk)?;
         for (ctx, key) in &mut self.keys {
             let fresh = std::mem::take(&mut key.dirty);
             if let Some(bubble) = &mut key.bubble {

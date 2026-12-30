@@ -1,8 +1,8 @@
 {
   "Name": "NovyDeck YouTube Live",
-  "Description": "Live viewer count and chat messages / Spectateurs du direct et messages dans le chat",
+  "Description": "Live viewer count, chat messages and new videos of a channel / Spectateurs du direct, messages dans le chat et nouvelles vidéos d'une chaîne",
   "Author": "NovyDeck",
-  "Version": "1.1.0",
+  "Version": "1.2.0",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-youtube.exe",
   "Icon": "images/plugin-icon",
@@ -11,6 +11,7 @@
   "Software": {"MinimumVersion":"6.0"},
   "Actions": [
     {"UUID":"com.novydeck.youtube.viewers", "Name":"Live Viewers", "Tooltip":"Live viewer count / Spectateurs du direct", "Icon":"images/viewers-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/viewers"}]},
-    {"UUID":"com.novydeck.youtube.chat", "Name":"Send to Chat", "Tooltip":"Send a message to the live chat / Envoyer un message dans le chat", "Icon":"images/chat-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/chat"}]}
+    {"UUID":"com.novydeck.youtube.chat", "Name":"Send to Chat", "Tooltip":"Send a message to the live chat / Envoyer un message dans le chat", "Icon":"images/chat-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/chat"}]},
+    {"UUID":"com.novydeck.youtube.videos", "Name":"New Videos", "Tooltip":"New videos of a channel since your last press / Nouvelles vidéos d'une chaîne depuis votre dernier appui", "Icon":"images/videos-icon", "PropertyInspectorPath":"inspector.html", "Controllers":["Keypad"], "States":[{"Image":"images/videos"}]}
   ]
 }

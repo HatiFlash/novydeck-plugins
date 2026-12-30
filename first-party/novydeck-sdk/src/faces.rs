@@ -5,7 +5,7 @@ use crate::face::{
     SIDE, WHITE,
 };
 use crate::icon::{self, Icon};
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 const MID: f32 = SIDE / 2.0;
 macro_rules! glyphs {
@@ -765,10 +765,58 @@ pub fn viewers(count: Option<&str>, history: &[f32], pulse: f32) -> Face {
 }
 /// Aucun direct, ou quelque chose à régler : l'œil au repos et la raison en clair.
 pub fn viewers_off(reason: &str) -> Face {
+    youtube_off(glyphs::EYE, reason)
+}
+/// Chaîne à choisir, introuvable ou pas encore lue.
+pub fn videos_off(reason: &str) -> Face {
+    youtube_off(glyphs::PLAY, reason)
+}
+/// Vidéos d'une chaîne. `badge` de 0 à 1 : la pastille du nombre pousse, puis se retire.
+pub fn videos(count: &str, name: &str, badge: f32) -> Face {
+    let tint = tints::YOUTUBE;
+    let mut face = Face::dark(tint);
+    let badge = badge.clamp(0.0, 1.0);
+    // Le bouton de lecture se gonfle au passage, puis reprend sa taille.
+    let size = 1.0 + 0.10 * (badge * PI).sin();
+    face.glow(MID, 58.0, 62.0, tint.top, 0.25 + 0.35 * badge);
+    face.circle(MID, 58.0, 36.0 * size, tint.top, 1.0);
+    let (half, long) = (15.0 * size, 26.0 * size);
+    let left = MID - long * 0.36;
+    let play = [
+        (left, 58.0 - half),
+        (left + long, 58.0),
+        (left, 58.0 + half),
+    ];
+    face.polygon(&play, WHITE, 1.0);
+    if badge > 0.0 {
+        let grown = badge * (1.0 + 0.25 * (badge * PI).sin());
+        let (tall, px) = (32.0 * grown, 21.0 * grown);
+        let wide = (Face::text_width(count, px) + 17.0 * grown).max(tall);
+        let at = [103.0 - wide / 2.0, 31.0 - tall / 2.0];
+        let edge = 3.0 * grown;
+        let ring = [
+            at[0] - edge,
+            at[1] - edge,
+            wide + 2.0 * edge,
+            tall + 2.0 * edge,
+        ];
+        face.rounded(
+            ring,
+            tall / 2.0 + edge,
+            mix(tint.bottom, [8, 9, 14], 0.6),
+            1.0,
+        );
+        face.rounded([at[0], at[1], wide, tall], tall / 2.0, WHITE, 1.0);
+        face.text_in(count, [103.0, 31.0 + px * 0.36, wide], px, tint.top, 1.0);
+    }
+    face.text_in(name, [MID, SIDE - 17.0, SIDE - 16.0], 18.0, WHITE, 1.0);
+    face
+}
+fn youtube_off(glyph: &[u8], reason: &str) -> Face {
     let mut face = Face::dark(tints::YOUTUBE);
     let lines = wrap(reason, 17.0, SIDE - 22.0, 2);
-    let eye = Glyph::png(glyphs::EYE);
-    face.glyph(&eye, [MID, 52.0, 60.0], 0.0, MUTED, 0.9);
+    let sign = Glyph::png(glyph);
+    face.glyph(&sign, [MID, 52.0, 60.0], 0.0, MUTED, 0.9);
     let top = if lines.len() > 1 { 101.0 } else { 112.0 };
     for (i, line) in lines.iter().enumerate() {
         face.text(line, top + i as f32 * 21.0, 17.0, WHITE);
