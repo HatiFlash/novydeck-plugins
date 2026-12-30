@@ -1,0 +1,30 @@
+{
+  "Name": "NovyDeck Euro Truck",
+  "Description": "Your truck's controls on your keys, with the shortcuts chosen in the game. Euro Truck Simulator 2 and American Truck Simulator. / Les commandes de votre camion sur vos touches, avec les raccourcis choisis dans le jeu. Euro Truck Simulator 2 et American Truck Simulator.",
+  "Author": "NovyDeck",
+  "Version": "1.0.0",
+  "SDKVersion": 2,
+  "CodePathWin": "bin/novydeck-eurotruck.exe",
+  "Icon": "images/plugin-icon",
+  "URL": "https://github.com/HatiFlash/novydeck-plugins",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.0"
+  },
+  "Actions": [
+    {"UUID": "com.novydeck.eurotruck.lights", "Name": "Lights", "Tooltip": "Headlights, high beam, flash, beacon / Phares, pleins phares, appel de phares, gyrophare", "Icon": "images/lights-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/lights"}]},
+    {"UUID": "com.novydeck.eurotruck.signal", "Name": "Turn Signals", "Tooltip": "Left, right, hazard lights / Gauche, droite, feux de détresse", "Icon": "images/signal-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/signal"}]},
+    {"UUID": "com.novydeck.eurotruck.horn", "Name": "Horn", "Tooltip": "Horn or air horn, as long as you hold the key / Klaxon ou trompe, tant que la touche est tenue", "Icon": "images/horn-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/horn"}]},
+    {"UUID": "com.novydeck.eurotruck.engine", "Name": "Engine", "Tooltip": "Start or stop the engine, turn the ignition on / Démarrer ou couper le moteur, mettre le contact", "Icon": "images/engine-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/engine"}]},
+    {"UUID": "com.novydeck.eurotruck.brake", "Name": "Brakes", "Tooltip": "Parking brake, engine brake, retarder, trailer brake / Frein à main, frein moteur, ralentisseur, frein de remorque", "Icon": "images/brake-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/brake"}]},
+    {"UUID": "com.novydeck.eurotruck.cruise", "Name": "Cruise Control", "Tooltip": "On or off, faster, slower, resume / Allumer ou couper, plus vite, moins vite, reprendre", "Icon": "images/cruise-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/cruise"}]},
+    {"UUID": "com.novydeck.eurotruck.gear", "Name": "Gearbox", "Tooltip": "Shift up or down / Passer la vitesse supérieure ou inférieure", "Icon": "images/gear-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/gear"}]},
+    {"UUID": "com.novydeck.eurotruck.truck", "Name": "Truck", "Tooltip": "Wipers, trailer, lift axle, differential lock / Essuie-glaces, remorque, essieu relevable, blocage de différentiel", "Icon": "images/truck-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/truck"}]},
+    {"UUID": "com.novydeck.eurotruck.trip", "Name": "Trip", "Tooltip": "Map, confirm, mirrors, radio / Carte, valider, rétroviseurs, radio", "Icon": "images/trip-icon", "PropertyInspectorPath": "inspector.html", "Controllers": ["Keypad"], "States": [{"Image": "images/trip"}]}
+  ]
+}

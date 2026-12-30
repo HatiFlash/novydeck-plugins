@@ -23,6 +23,7 @@ IMAGES = {
     "weather": {"current": "SunOne", "forecast": "Cloudy"},
     "youtube": {"viewers": "PreviewOpen", "chat": "Message"},
     "emeet": {"lens": "ReverseLens", "adjust": "Brightness", "light": "Platte", "cut": "MonitorCamera", "reset": "Undo"},
+    "eurotruck": {"lights": "HEADLIGHT", "signal": "TURNLEFT", "horn": "HORN", "engine": "ENGINE", "brake": "PARKBRAKE", "cruise": "CRUISE", "gear": "GEARUP", "truck": "WIPER", "trip": "MAP"},
     "nvidia": {"effect": "Microphone", "level": "Brightness", "replay": "ReplayMusic", "record": "VideoTwo", "screenshot": "ScreenshotOne", "overlay": "Layers", "stats": "ChartHistogram", "tool": "Filter"},
     "discord": {"mute": "Microphone", "deafen": "Headset", "channel": "Peoples", "leave": "PhoneOff", "volume": "VolumeNotice"},
 }
@@ -47,6 +48,7 @@ COLORS = {
     "youtube": ((226, 62, 66), (126, 26, 54)),
     "emeet": ((0, 176, 206), (10, 74, 124)),
     "nvidia": ((92, 158, 22), (26, 72, 34)),
+    "eurotruck": ((214, 124, 28), (120, 46, 34)),
     "discord": ((98, 110, 236), (50, 48, 138)),
 }
 SCALE = 4
@@ -145,6 +147,13 @@ def logo(name, size):
         d.arc((p(30), p(30), p(114), p(114)), 300, 215, fill=white, width=stroke)
         d.polygon([(p(26), p(38)), (p(54), p(38)), (p(30), p(62))], fill=white)
         d.polygon([(p(61), p(53)), (p(61), p(91)), (p(93), p(72))], fill=white)
+    elif name == "eurotruck":
+        # A lorry seen from the side; not SCS Software's own mark.
+        d.rounded_rectangle((p(22), p(46), p(82), p(94)), radius=p(6), fill=white)
+        d.polygon([(p(88), p(58)), (p(107), p(58)), (p(122), p(77)), (p(122), p(94)), (p(88), p(94))], fill=white)
+        for x in (43, 104):
+            d.ellipse((p(x - 14), p(82), p(x + 14), p(110)), fill=COLORS[name][1])
+            d.ellipse((p(x - 9), p(87), p(x + 9), p(105)), fill=white)
     elif name == "discord":
         # A microphone with sound on both sides; not Discord's own mark.
         d.rounded_rectangle((p(59), p(30), p(85), p(78)), radius=p(13), fill=white)

@@ -50,7 +50,10 @@ pub fn place(name: &str) -> Option<Place> {
     if let Some(n) = name.strip_prefix("key").and_then(|n| n.parse::<u16>().ok()) {
         return (n < 10).then(|| Place::new(if n == 0 { 0x0B } else { n + 1 }));
     }
-    if let Some(n) = name.strip_prefix("num").and_then(|n| n.parse::<usize>().ok()) {
+    if let Some(n) = name
+        .strip_prefix("num")
+        .and_then(|n| n.parse::<usize>().ok())
+    {
         const PAD: [u16; 10] = [0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49];
         return PAD.get(n).copied().map(Place::new);
     }
@@ -206,10 +209,15 @@ pub fn original() -> HashMap<String, Shortcut> {
 
 /// Dernier moment où un profil a servi.
 fn used(folder: &Path) -> Option<SystemTime> {
-    ["controls.sii", "profile.sii", "config_local.cfg", "config.cfg"]
-        .iter()
-        .filter_map(|name| fs::metadata(folder.join(name)).ok()?.modified().ok())
-        .max()
+    [
+        "controls.sii",
+        "profile.sii",
+        "config_local.cfg",
+        "config.cfg",
+    ]
+    .iter()
+    .filter_map(|name| fs::metadata(folder.join(name)).ok()?.modified().ok())
+    .max()
 }
 /// `controls.sii` du profil joué en dernier, qu'il soit sur le PC ou dans le nuage de Steam.
 pub fn latest(game: &Path) -> Option<PathBuf> {

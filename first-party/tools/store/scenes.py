@@ -23,6 +23,10 @@ def other(plugin, action, title):
     return {"plugin": plugin, "action": action, "face": None, "settings": {}, "title": title}
 
 
+def truck(keys):
+    return {"type": "truck", "game": "Euro Truck Simulator 2", "read": True, "own": None, "keys": keys}
+
+
 def do(plugin, action, settings):
     return {"plugin": N + plugin, "action": f"{N}{plugin}.{action}", "settings": settings}
 
@@ -259,6 +263,19 @@ PLUGINS = {
                  [("nvidia-switch", ("Éteint", "Off")), ("nvidia-switch@6", ("Appui", "Press")), ("nvidia-switch@30", ("Allumé", "On"))]),
         "steps": (("Prêt pour un appel en un appui : bruit, flou, regard", "Ready for a call in one press: noise, blur, eyes"),
                   [do("nvidia", "effect", {"effect": "noise_removal", "mode": "on"}), do("nvidia", "effect", {"effect": "background_blur", "mode": "on"}), do("nvidia", "effect", {"effect": "eye_contact", "mode": "on"})]),
+    },
+    "eurotruck": {
+        "tint": (214, 124, 28), "profile": ("Camion", "Truck"),
+        "keys": [key("eurotruck", "lights", "truck-lights"), key("eurotruck", "signal", "truck-left"), key("eurotruck", "signal", "truck-hazard", {"command": "flasher4way"}), key("eurotruck", "signal", "truck-right", {"command": "rblinker"}),
+                 key("eurotruck", "engine", "truck-engine"), key("eurotruck", "brake", "truck-park"), key("eurotruck", "horn", "truck-horn"),
+                 key("eurotruck", "cruise", "truck-cruise"), key("eurotruck", "truck", "truck-trailer", {"command": "attach"}), key("eurotruck", "trip", "truck-map")],
+        "deck": ("Phares, klaxon, freins, régulateur : le camion sur vos touches", "Lights, horn, brakes, cruise control: the truck on your keys"),
+        "settings": [("lights", {"command": "light"}, lambda lang: [truck(["L"])], ("La touche suit celle de votre profil de jeu", "The key follows your game profile")),
+                     ("cruise", {"command": "cruiectrlinc"}, lambda lang: [truck([])], ("Une commande sans touche ? Choisissez-la ici", "A control without a key? Pick one here"))],
+        "film": (("Le klaxon sonne tant que vous tenez la touche", "The horn sounds as long as you hold the key"),
+                 [("truck-horn", ("Repos", "Idle")), ("truck-horn@4", ("Appui", "Press")), ("truck-horn@12", ("Envoyé", "Sent"))]),
+        "steps": (("Prêt à partir en un appui : moteur, phares, frein à main", "Ready to go in one press: engine, lights, parking brake"),
+                  [do("eurotruck", "engine", {"command": "engine"}), do("eurotruck", "lights", {"command": "light"}), do("eurotruck", "brake", {"command": "parkingbrake"})]),
     },
     "discord": {
         "tint": (98, 110, 236), "profile": ("Discord", "Discord"),

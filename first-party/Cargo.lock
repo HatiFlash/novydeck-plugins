@@ -1109,6 +1109,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "novydeck-eurotruck"
+version = "1.0.0"
+dependencies = [
+ "novydeck-sdk",
+ "serde_json",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "novydeck-googleassistant"
 version = "1.0.4"
 dependencies = [

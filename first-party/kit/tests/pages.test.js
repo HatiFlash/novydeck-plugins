@@ -77,6 +77,23 @@ test('pages de réglages', { skip: pw ? false : 'Playwright absent' }, async t =
     await page.close();
   });
 
+  await t.test('Euro Truck : une touche choisie est gardée, Échap annule, changer de commande revient au jeu', async () => {
+    const { page } = await open(browser, find('eurotruck.lights'), 'fr', { command: 'beacon' });
+    const pick = page.locator('#pick');
+    await pick.click();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await saved(page), []);
+    await pick.click();
+    await page.keyboard.press('Control+L');
+    assert.deepEqual((await saved(page)).at(-1), { command: 'beacon', keys: ['ControlLeft', 'KeyL'] });
+    await pick.click();
+    await page.keyboard.press('AudioVolumeUp');
+    assert.equal((await saved(page)).length, 1, 'une touche inconnue ne remplace rien');
+    await page.locator('.k-seg div', { hasText: 'Pleins phares' }).click();
+    assert.deepEqual((await saved(page)).at(-1), { command: 'hblight' });
+    await page.close();
+  });
+
   await t.test('annuler revient en arrière, puis tout remettre demande confirmation', async () => {
     const { page } = await open(browser, find('counter.counter'), 'fr', { step: 2, value: 10, reset: 5 });
     const [undo, reset] = [page.locator('.k-tool').nth(0), page.locator('.k-tool').nth(1)];

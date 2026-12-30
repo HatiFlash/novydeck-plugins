@@ -605,6 +605,42 @@ fn main() -> Result<(), String> {
             command_icon(tints::NVIDIA, icon, play(t), press(t))
         })?;
     }
+    // Euro Truck.
+    for (name, icon) in [
+        ("truck-lights", &icon::HEADLIGHT),
+        ("truck-high", &icon::HIGHBEAM),
+        ("truck-flash", &icon::HEADFLASH),
+        ("truck-beacon", &icon::BEACON),
+        ("truck-left", &icon::TURNLEFT),
+        ("truck-right", &icon::TURNRIGHT),
+        ("truck-hazard", &icon::HAZARD),
+        ("truck-horn", &icon::HORN),
+        ("truck-airhorn", &icon::AIRHORN),
+        ("truck-engine", &icon::ENGINE),
+        ("truck-ignition", &icon::BATTERY),
+        ("truck-park", &icon::PARKBRAKE),
+        ("truck-engine-brake", &icon::BRAKE),
+        ("truck-more-brake", &icon::BRAKEUP),
+        ("truck-less-brake", &icon::BRAKEDOWN),
+        ("truck-cruise", &icon::CRUISE),
+        ("truck-faster", &icon::CRUISEUP),
+        ("truck-slower", &icon::CRUISEDOWN),
+        ("truck-resume", &icon::CRUISEBACK),
+        ("truck-up", &icon::GEARUP),
+        ("truck-down", &icon::GEARDOWN),
+        ("truck-wipers", &icon::WIPER),
+        ("truck-trailer", &icon::TRAILER),
+        ("truck-axle", &icon::AXLE),
+        ("truck-diff", &icon::DIFFLOCK),
+        ("truck-map", &icon::MAP),
+        ("truck-confirm", &icon::CONFIRM),
+        ("truck-mirrors", &icon::MIRROR),
+        ("truck-radio", &icon::RADIO),
+    ] {
+        out.film(name, ICON, 0.0, |t| {
+            command_icon(tints::ROAD, icon, play(t), press(t))
+        })?;
+    }
     // Discord.
     let discord = |icon, t| (tints::DISCORD, icon, play(t));
     let (open, muted) = (tr("Micro ouvert", "Mic on"), tr("Micro coupé", "Muted"));

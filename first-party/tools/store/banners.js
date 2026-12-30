@@ -24,6 +24,7 @@ const BANNERS = {
   youtube: ['viewers', 'chat-send@34', 'chat', 'viewers-off', 'chat-links'],
   emeet: ['camera-tele', 'camera-brighter', 'camera-light-pink', 'camera-black', 'camera-light'],
   nvidia: ['nvidia-noise', 'nvidia-more-blur', 'nvidia-replay', 'nvidia-eyes', 'nvidia-stats'],
+  eurotruck: ['truck-horn', 'truck-lights', 'truck-left', 'truck-park', 'truck-engine'],
   discord: ['discord-muted', 'discord-louder', 'discord-voice', 'discord-hear', 'discord-leave'],
   weather: ['weather-sun', 'weather-storm', 'weather-night', 'weather-snow', 'weather-rain'],
 };

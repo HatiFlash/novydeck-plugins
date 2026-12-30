@@ -1,0 +1,6 @@
+# Changelog
+
+## 1.0.0
+- Lights, turn signals, horns, engine, brakes, cruise control, gearbox, trailer, map: 30 controls / Phares, clignotants, klaxons, moteur, freins, régulateur, boîte de vitesses, remorque, carte : 30 commandes.
+- Follows the shortcuts of your game profile, or a key chosen in the settings / Suit les raccourcis de votre profil de jeu, ou une touche choisie dans les réglages.
+- Euro Truck Simulator 2 and American Truck Simulator / Euro Truck Simulator 2 et American Truck Simulator.

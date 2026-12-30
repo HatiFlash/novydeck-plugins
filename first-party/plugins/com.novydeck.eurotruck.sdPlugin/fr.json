@@ -1,0 +1,40 @@
+{
+  "Name": "NovyDeck Euro Truck",
+  "Description": "Les commandes de votre camion sur vos touches, avec les raccourcis choisis dans le jeu. Euro Truck Simulator 2 et American Truck Simulator.",
+  "com.novydeck.eurotruck.lights": {
+    "Name": "Phares",
+    "Tooltip": "Phares, pleins phares, appel de phares, gyrophare."
+  },
+  "com.novydeck.eurotruck.signal": {
+    "Name": "Clignotants",
+    "Tooltip": "Gauche, droite, feux de détresse."
+  },
+  "com.novydeck.eurotruck.horn": {
+    "Name": "Klaxon",
+    "Tooltip": "Klaxon ou trompe, tant que la touche est tenue."
+  },
+  "com.novydeck.eurotruck.engine": {
+    "Name": "Moteur",
+    "Tooltip": "Démarrer ou couper le moteur, mettre le contact."
+  },
+  "com.novydeck.eurotruck.brake": {
+    "Name": "Freins",
+    "Tooltip": "Frein à main, frein moteur, ralentisseur, frein de remorque."
+  },
+  "com.novydeck.eurotruck.cruise": {
+    "Name": "Régulateur",
+    "Tooltip": "Allumer ou couper, plus vite, moins vite, reprendre."
+  },
+  "com.novydeck.eurotruck.gear": {
+    "Name": "Boîte de vitesses",
+    "Tooltip": "Passer la vitesse supérieure ou inférieure."
+  },
+  "com.novydeck.eurotruck.truck": {
+    "Name": "Camion",
+    "Tooltip": "Essuie-glaces, remorque, essieu relevable, blocage de différentiel."
+  },
+  "com.novydeck.eurotruck.trip": {
+    "Name": "Trajet",
+    "Tooltip": "Carte, valider, rétroviseurs, radio."
+  }
+}
