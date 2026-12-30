@@ -153,6 +153,10 @@ impl Play {
     pub fn start() -> Self {
         Self(Some(Instant::now()))
     }
+    /// Au repos, comme si l'animation venait de finir : elle se rejouera après le calme habituel.
+    pub fn rested() -> Self {
+        Self(Instant::now().checked_sub(PLAY))
+    }
     /// Reprend au début, sauf si l'animation vient de partir : une touche maintenue ne bégaie pas.
     pub fn again(&mut self) {
         if !self.moving() || self.now() > 0.45 {

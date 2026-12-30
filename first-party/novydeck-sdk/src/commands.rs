@@ -39,6 +39,9 @@ impl Sign {
         }
     }
 }
+/// Icônes qui s'animent d'elles-mêmes en même temps. Toutes ensemble, elles dépasseraient les
+/// messages que NovyDeck accepte d'un plugin (50 par seconde), et il en jetterait.
+const LIVELY: usize = 2;
 /// Dessine et anime les touches de commande d'un plugin.
 pub struct Commands {
     tint: Tint,
@@ -62,8 +65,17 @@ impl Commands {
             .get(context)
             .is_some_and(|art| matches!(art.sign, Sign::Icon(old, _) if std::ptr::eq(old, icon)));
         if !same {
-            self.place(context, Sign::Icon(icon, Play::start()));
+            let play = if self.moving() < LIVELY {
+                Play::start()
+            } else {
+                Play::rested()
+            };
+            self.place(context, Sign::Icon(icon, play));
         }
+    }
+    fn moving(&self) -> usize {
+        let moving = |art: &&Art| matches!(art.sign, Sign::Icon(_, play) if play.moving());
+        self.arts.values().filter(moving).count()
     }
     fn place(&mut self, context: &str, sign: Sign) {
         let old = self.arts.remove(context);
@@ -108,10 +120,14 @@ impl Commands {
     /// Images en attente ; `true` tant qu'une animation joue.
     pub fn frame(&mut self, sdk: &mut Client) -> Result<bool, String> {
         let mut playing = false;
+        let mut moving = self.moving();
         for (context, art) in &mut self.arts {
             let mut lively = false;
             if let Sign::Icon(_, play) = &mut art.sign {
-                play.idle();
+                // Les autres attendent leur tour.
+                if moving < LIVELY && play.idle() {
+                    moving += 1;
+                }
                 lively = play.moving();
                 // Une dernière image, au repos exact.
                 art.dirty |= lively;
@@ -166,4 +182,22 @@ fn waiting(tint: Tint, seconds: f32) -> (Face, [f32; 3]) {
     }
     let size = SIDE * (0.60 - 0.10 * rise);
     (face, [SIDE / 2.0, SIDE * (0.5 - 0.07 * rise), size])
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_full_deck_of_icons_does_not_move_all_at_once() {
+        let mut commands = Commands::new(crate::faces::tints::ROAD);
+        for i in 0..15 {
+            commands.show_icon(&i.to_string(), &crate::icon::HORN);
+        }
+        // Animations coupées dans Windows : rien ne bouge.
+        let expected = if crate::face::motion() { LIVELY } else { 0 };
+        assert_eq!(commands.moving(), expected);
+        assert!(
+            commands.arts.values().all(|art| art.dirty),
+            "toutes sont dessinées"
+        );
+    }
 }

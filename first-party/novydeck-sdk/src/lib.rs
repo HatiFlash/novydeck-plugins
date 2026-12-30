@@ -181,6 +181,11 @@ pub trait Plugin {
 }
 /// Cadence des animations : fluide sur l'écran d'une touche, légère pour l'ordinateur.
 pub const FRAME: Duration = Duration::from_millis(50);
+/// Attente avant l'image suivante, selon les messages que la dernière a demandés : 40 par seconde
+/// au plus, car NovyDeck jette ce qui dépasse 50.
+fn pause(sent: u32) -> Duration {
+    FRAME.max(Duration::from_millis(25) * sent)
+}
 
 /// Provenance of a reported state. `Local` is only the plugin's last successful command,
 /// not a measurement of external hardware or software.
@@ -248,6 +253,8 @@ pub struct Client {
     plugin_states_capable: bool,
     action_ack_capable: bool,
     own_effects: bool,
+    /// Messages partis depuis le début de l'image en cours.
+    sent: u32,
 }
 impl Client {
     /// Connect to a local NovyDeck host (also usable by protocol integration tests).
@@ -258,6 +265,7 @@ impl Client {
             plugin_states_capable: false,
             action_ack_capable: false,
             own_effects: false,
+            sent: 0,
         })
     }
     pub fn action_ack_capable(&self) -> bool {
@@ -295,6 +303,7 @@ impl Client {
         self.send(unknown_state_message(context))
     }
     pub fn send(&mut self, value: Value) -> Result<(), String> {
+        self.sent += 1;
         self.ws
             .send(Message::Text(value.to_string()))
             .map_err(|e| e.to_string())
@@ -347,6 +356,7 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
         plugin_states_capable: false,
         action_ack_capable: false,
         own_effects: false,
+        sent: 0,
     };
     sdk.send(json!({"event":args.register_event, "uuid":args.uuid}))?;
     if let MaybeTlsStream::Plain(stream) = sdk.ws.get_mut() {
@@ -361,6 +371,7 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
     });
     let mut playing = false;
     let mut last_frame = Instant::now();
+    let mut wait = FRAME;
     loop {
         let mut due = false;
         match sdk.ws.read() {
@@ -394,9 +405,11 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
             plugin.tick(&mut sdk)?;
             due = true;
         }
-        if due && !playing || playing && last_frame.elapsed() >= FRAME {
+        if due && !playing || playing && last_frame.elapsed() >= wait {
             last_frame = Instant::now();
+            sdk.sent = 0;
             playing = plugin.frame(&mut sdk)?;
+            wait = pause(sdk.sent);
         }
         thread::sleep(Duration::from_millis(if playing { 10 } else { 20 }));
     }
@@ -481,6 +494,17 @@ pub fn render_tinted(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn animations_stay_under_the_host_limit() {
+        for sent in 0..=32 {
+            let each_second = sent as f32 / pause(sent).as_secs_f32();
+            assert!(
+                each_second <= 40.1,
+                "{sent} touches : {each_second} messages par seconde"
+            );
+        }
+        assert_eq!(pause(1), FRAME);
+    }
     #[test]
     fn parse_args() {
         let args = Args::parse(

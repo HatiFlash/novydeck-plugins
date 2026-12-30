@@ -2,7 +2,7 @@
   "Name": "NovyDeck Euro Truck",
   "Description": "Your truck's controls on your keys, with the shortcuts chosen in the game. Euro Truck Simulator 2 and American Truck Simulator. / Les commandes de votre camion sur vos touches, avec les raccourcis choisis dans le jeu. Euro Truck Simulator 2 et American Truck Simulator.",
   "Author": "NovyDeck",
-  "Version": "1.0.0",
+  "Version": "1.0.1",
   "SDKVersion": 2,
   "CodePathWin": "bin/novydeck-eurotruck.exe",
   "Icon": "images/plugin-icon",
