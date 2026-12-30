@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.2
+- With a full deck, the plugin waits for a busy NovyDeck instead of stopping / Avec un deck rempli, le plugin attend NovyDeck s'il est occupé au lieu de s'arrêter.
+
 ## 1.0.1
 - With several keys, icons take turns to move, so NovyDeck no longer drops any of the plugin's messages / Avec plusieurs touches, les icônes s'animent à tour de rôle : NovyDeck ne jette plus aucun message du plugin.
 

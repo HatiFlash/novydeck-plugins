@@ -181,6 +181,17 @@ pub trait Plugin {
 }
 /// Cadence des animations : fluide sur l'écran d'une touche, légère pour l'ordinateur.
 pub const FRAME: Duration = Duration::from_millis(50);
+/// Un envoi que l'hôte n'a pas encore la place de recevoir n'est pas une panne : il reste en
+/// attente et `flush` le termine. `false` dans ce cas.
+fn sent(done: tungstenite::Result<()>) -> Result<bool, String> {
+    match done {
+        Ok(()) => Ok(true),
+        Err(tungstenite::Error::Io(err)) if err.kind() == std::io::ErrorKind::WouldBlock => {
+            Ok(false)
+        }
+        Err(err) => Err(err.to_string()),
+    }
+}
 /// Attente avant l'image suivante, selon les messages que la dernière a demandés : 40 par seconde
 /// au plus, car NovyDeck jette ce qui dépasse 50.
 fn pause(sent: u32) -> Duration {
@@ -302,11 +313,14 @@ impl Client {
     pub fn state_unknown(&mut self, context: &str) -> Result<(), String> {
         self.send(unknown_state_message(context))
     }
+    /// Envoie ce qui attend encore ; `false` si l'hôte n'a pas fini de lire.
+    fn flush(&mut self) -> Result<bool, String> {
+        sent(self.ws.flush())
+    }
     pub fn send(&mut self, value: Value) -> Result<(), String> {
         self.sent += 1;
-        self.ws
-            .send(Message::Text(value.to_string()))
-            .map_err(|e| e.to_string())
+        let done = self.ws.send(Message::Text(value.to_string()));
+        sent(done).map(|_| ())
     }
     /// Send context-local feedback to the host without changing the legacy title or image.
     pub fn feedback(&mut self, context: &str, payload: Value) -> Result<(), String> {
@@ -372,6 +386,7 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
     let mut playing = false;
     let mut last_frame = Instant::now();
     let mut wait = FRAME;
+    let mut waiting = false;
     loop {
         let mut due = false;
         match sdk.ws.read() {
@@ -391,10 +406,9 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
                     let _ = sdk.log(&format!("Invalid event: {err}"));
                 }
             },
-            Ok(Message::Ping(data)) => sdk
-                .ws
-                .send(Message::Pong(data))
-                .map_err(|e| e.to_string())?,
+            Ok(Message::Ping(data)) => {
+                sent(sdk.ws.send(Message::Pong(data)))?;
+            }
             Ok(Message::Close(_)) | Err(tungstenite::Error::ConnectionClosed) => return Ok(()),
             Err(tungstenite::Error::Io(ref err))
                 if err.kind() == std::io::ErrorKind::WouldBlock => {}
@@ -405,8 +419,15 @@ pub fn run(mut plugin: impl Plugin) -> Result<(), String> {
             plugin.tick(&mut sdk)?;
             due = true;
         }
-        if due && !playing || playing && last_frame.elapsed() >= wait {
+        // Un hôte occupé finit de lire avant l'image suivante.
+        waiting |= due;
+        if !sdk.flush()? {
+            thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        if waiting && !playing || playing && last_frame.elapsed() >= wait {
             last_frame = Instant::now();
+            waiting = false;
             sdk.sent = 0;
             playing = plugin.frame(&mut sdk)?;
             wait = pause(sdk.sent);
@@ -504,6 +525,30 @@ mod tests {
             );
         }
         assert_eq!(pause(1), FRAME);
+    }
+    #[test]
+    fn a_host_slow_to_read_loses_nothing_and_stops_nobody() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let host = thread::spawn(move || {
+            let mut ws = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+            thread::sleep(Duration::from_millis(500));
+            (0..200)
+                .map(|_| ws.read().unwrap().into_text().unwrap().len())
+                .collect::<Vec<_>>()
+        });
+        let mut sdk = Client::connect_local(port).unwrap();
+        if let MaybeTlsStream::Plain(stream) = sdk.ws.get_mut() {
+            stream.set_nonblocking(true).unwrap();
+        }
+        let image = "x".repeat(100_000);
+        for _ in 0..200 {
+            sdk.send(json!(image)).unwrap();
+        }
+        while !sdk.flush().unwrap() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(host.join().unwrap(), vec![100_002; 200]);
     }
     #[test]
     fn parse_args() {

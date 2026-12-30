@@ -1110,7 +1110,7 @@ dependencies = [
 
 [[package]]
 name = "novydeck-eurotruck"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "novydeck-sdk",
  "serde_json",
