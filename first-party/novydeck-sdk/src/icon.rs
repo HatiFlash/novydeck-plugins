@@ -109,7 +109,7 @@ icons! {
     PALETTE: Still, Bloom(0.12, 0.50), Bloom(0.30, 0.70), Bloom(0.48, 0.90);
     HEADLIGHT: Still, Bloom(0.10, 0.45), Bloom(0.22, 0.57), Bloom(0.34, 0.69);
     HIGHBEAM: Still, Bloom(0.10, 0.45), Bloom(0.22, 0.57), Bloom(0.34, 0.69);
-    HEADFLASH: Still, Draw(0.10, 0.60);
+    HEADFLASH: Still, Draw(0.10, 0.75);
     BEACON: Beat(0.06, 2.0), Still, Bloom(0.10, 0.45), Bloom(0.25, 0.60), Bloom(0.40, 0.75);
     TURNLEFT: Sway([-3.0, 0.0], 2.0);
     TURNRIGHT: Sway([3.0, 0.0], 2.0);
@@ -125,8 +125,8 @@ icons! {
     BRAKEUP: Still, Bloom(0.12, 0.60), Sway([3.0, 0.0], 2.0), Sway([-3.0, 0.0], 2.0);
     BRAKEDOWN: Still, Bloom(0.12, 0.60), Sway([-2.0, 0.0], 2.0), Sway([2.0, 0.0], 2.0);
     CRUISE: Draw(0.08, 0.60), Swing(40.0, [24.0, 28.0]);
-    CRUISEUP: Still, Bloom(0.12, 0.60);
-    CRUISEDOWN: Still, Bloom(0.12, 0.60);
+    CRUISEUP: Still, Bloom(0.12, 0.70);
+    CRUISEDOWN: Still, Bloom(0.12, 0.70);
     CRUISEBACK: Still, Enter([-8.0, 0.0], 0.12, 0.70);
     GEARUP: Enter([0.0, 9.0], 0.25, 0.75), Enter([0.0, 9.0], 0.10, 0.60);
     GEARDOWN: Enter([0.0, -9.0], 0.25, 0.75), Enter([0.0, -9.0], 0.10, 0.60);
