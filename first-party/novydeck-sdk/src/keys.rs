@@ -2,8 +2,8 @@
 use crate::tr;
 use std::{mem::size_of, thread::sleep, time::Duration};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
+    GetAsyncKeyState, GetKeyNameTextW, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD,
+    KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC,
 };
 
 pub const SHIFT: u16 = 0x10;
@@ -69,6 +69,53 @@ pub fn press(keys: &[u16]) -> Result<(), String> {
         ok &= send(key, true);
     }
     ok.then_some(()).ok_or_else(refused)
+}
+
+/// Une touche du clavier d'après sa place, comme la voient les jeux, quelle que soit la langue du
+/// clavier. `far` : touche du pavé de navigation, ou de droite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub code: u16,
+    pub far: bool,
+}
+impl Place {
+    pub const fn new(code: u16) -> Self {
+        Self { code, far: false }
+    }
+    pub const fn far(code: u16) -> Self {
+        Self { code, far: true }
+    }
+    /// Enfonce ou relâche cette touche. `false` : Windows a refusé.
+    pub fn send(self, down: bool) -> bool {
+        let mut flags = KEYEVENTF_SCANCODE;
+        if self.far {
+            flags |= KEYEVENTF_EXTENDEDKEY;
+        }
+        if !down {
+            flags |= KEYEVENTF_KEYUP;
+        }
+        let ki = KEYBDINPUT {
+            wVk: 0,
+            wScan: self.code,
+            dwFlags: flags,
+            time: 0,
+            dwExtraInfo: 0,
+        };
+        let input = INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki },
+        };
+        // SAFETY : une structure complète, passée avec sa vraie taille.
+        unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) == 1 }
+    }
+    /// Nom de la touche, dans la langue et la disposition du clavier de l'utilisateur.
+    pub fn name(self) -> String {
+        let mut text = [0u16; 64];
+        let which = i32::from(self.code) << 16 | i32::from(self.far) << 24;
+        // SAFETY : tampon de la taille annoncée.
+        let n = unsafe { GetKeyNameTextW(which, text.as_mut_ptr(), text.len() as i32) };
+        String::from_utf16_lossy(&text[..n.clamp(0, 64) as usize])
+    }
 }
 
 #[cfg(test)]

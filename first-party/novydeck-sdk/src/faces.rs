@@ -40,6 +40,7 @@ pub mod tints {
     pub const YOUTUBE: Tint = Tint::new([226, 62, 66], [126, 26, 54]);
     pub const CAMERA: Tint = Tint::new([0, 176, 206], [10, 74, 124]);
     pub const NVIDIA: Tint = Tint::new([92, 158, 22], [26, 72, 34]);
+    pub const ROAD: Tint = Tint::new([214, 124, 28], [120, 46, 34]);
     pub const DISCORD: Tint = Tint::new([98, 110, 236], [50, 48, 138]);
     pub const ACTIVITY: Tint = Tint::new([41, 164, 172], [24, 84, 125]);
 }

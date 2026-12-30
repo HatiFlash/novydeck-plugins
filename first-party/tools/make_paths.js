@@ -5,6 +5,7 @@ const names={MICROPHONE:'Microphone',SOUNDWAVE:'SoundWave',SPEAK:'PeopleSpeak',H
 const n=v=>String(+(+v).toFixed(3));
 function rounded(x,y,w,h,r){const k=r*0.44772,R=x+w,B=y+h;return r?`M${n(x+r)} ${n(y)}H${n(R-r)}C${n(R-k)} ${n(y)} ${n(R)} ${n(y+k)} ${n(R)} ${n(y+r)}V${n(B-r)}C${n(R)} ${n(B-k)} ${n(R-k)} ${n(B)} ${n(R-r)} ${n(B)}H${n(x+r)}C${n(x+k)} ${n(B)} ${n(x)} ${n(B-k)} ${n(x)} ${n(B-r)}V${n(y+r)}C${n(x)} ${n(y+k)} ${n(x+k)} ${n(y)} ${n(x+r)} ${n(y)}Z`:`M${n(x)} ${n(y)}H${n(R)}V${n(B)}H${n(x)}Z`;}
 console.log('//! Fabriqué par `tools/make_paths.js` à partir d’IconPark (Apache 2.0) ; ne pas modifier à la main.');
+console.log('//! La suite, pour la route, vient de `tools/road_icons.json`, dessinée pour NovyDeck.');
 console.log('//! Un `*` en tête : le trait est aussi rempli.');
 for(const [name,icon] of Object.entries(names)){
  if(!icons[icon])throw Error('missing icon: '+icon);
@@ -23,3 +24,5 @@ for(const [name,icon] of Object.entries(names)){
  }
  console.log(`pub const ${name}: &[&str] = &[\n${parts.map(p=>`    "${p}",`).join('\n')}\n];`);
 }
+
+for(const [name,parts] of Object.entries(require('./road_icons.json')))console.log(`pub const ${name}: &[&str] = &[\n${parts.map(p=>`    "${p}",`).join('\n')}\n];`);

@@ -107,6 +107,40 @@ icons! {
     DIAMOND: Still, Draw(0.30, 0.75), Draw(0.10, 0.45), Draw(0.40, 0.85);
     CURVE: Still, Draw(0.10, 0.80);
     PALETTE: Still, Bloom(0.12, 0.50), Bloom(0.30, 0.70), Bloom(0.48, 0.90);
+    HEADLIGHT: Still, Bloom(0.10, 0.45), Bloom(0.22, 0.57), Bloom(0.34, 0.69);
+    HIGHBEAM: Still, Bloom(0.10, 0.45), Bloom(0.22, 0.57), Bloom(0.34, 0.69);
+    HEADFLASH: Still, Draw(0.10, 0.60);
+    BEACON: Beat(0.06, 2.0), Still, Bloom(0.10, 0.45), Bloom(0.25, 0.60), Bloom(0.40, 0.75);
+    TURNLEFT: Sway([-3.0, 0.0], 2.0);
+    TURNRIGHT: Sway([3.0, 0.0], 2.0);
+    HAZARD: Beat(0.08, 2.0), Glow(0.20, 0.55);
+    HORN: Beat(0.10, 3.0), Still;
+    AIRHORN: Sway([1.8, 0.0], 3.0), Sway([1.8, 0.0], 3.0), Still;
+    WIPER: Still, Swing(34.0, [26.0, 36.0]);
+    ENGINE: Sway([0.0, 1.2], 4.0), Sway([0.0, -1.8], 4.0), Sway([0.0, -1.8], 4.0), Still, Still;
+    BATTERY: Still, Still, Still, Glow(0.15, 0.45), Glow(0.35, 0.65), Glow(0.35, 0.65);
+    PARKBRAKE: Still, Draw(0.10, 0.60), Sway([3.0, 0.0], 2.0), Sway([-3.0, 0.0], 2.0);
+    BRAKE: Still, Glow(0.12, 0.45), Glow(0.12, 0.45), Sway([3.0, 0.0], 2.0),
+        Sway([-3.0, 0.0], 2.0);
+    BRAKEUP: Still, Bloom(0.12, 0.60), Sway([3.0, 0.0], 2.0), Sway([-3.0, 0.0], 2.0);
+    BRAKEDOWN: Still, Bloom(0.12, 0.60), Sway([-2.0, 0.0], 2.0), Sway([2.0, 0.0], 2.0);
+    CRUISE: Draw(0.08, 0.60), Swing(40.0, [24.0, 28.0]);
+    CRUISEUP: Still, Bloom(0.12, 0.60);
+    CRUISEDOWN: Still, Bloom(0.12, 0.60);
+    CRUISEBACK: Still, Enter([-8.0, 0.0], 0.12, 0.70);
+    GEARUP: Enter([0.0, 9.0], 0.25, 0.75), Enter([0.0, 9.0], 0.10, 0.60);
+    GEARDOWN: Enter([0.0, -9.0], 0.25, 0.75), Enter([0.0, -9.0], 0.10, 0.60);
+    TRAILER: Sway([-2.5, 0.0], 1.0), Sway([-2.5, 0.0], 1.0), Beat(0.12, 2.0), Beat(0.12, 2.0);
+    AXLE: Sway([0.0, -2.5], 2.0), Enter([0.0, 7.0], 0.15, 0.70), Still;
+    DIFFLOCK: Sway([0.0, 2.0], 2.0), Sway([0.0, 2.0], 2.0), Still, Beat(0.14, 1.0);
+    CONFIRM: Draw(0.10, 0.60), Bloom(0.50, 0.90);
+    MAP: Still, Draw(0.10, 0.45), Draw(0.30, 0.65);
+    RADIO: Still, Swing(8.0, [12.0, 17.0]), Beat(0.18, 3.0), Glow(0.20, 0.45), Glow(0.40, 0.65);
+    RADIONEXT: Enter([-6.0, 0.0], 0.10, 0.55), Enter([-6.0, 0.0], 0.22, 0.67), Still;
+    RADIOBACK: Enter([6.0, 0.0], 0.10, 0.55), Enter([6.0, 0.0], 0.22, 0.67), Still;
+    MIRROR: Still, Still, Draw(0.15, 0.45), Draw(0.30, 0.65);
+    SAVE: Still, Sway([0.0, 2.0], 2.0), Enter([0.0, 6.0], 0.15, 0.65);
+    PARKSPOT: Beat(0.05, 1.0), Draw(0.10, 0.65);
 }
 
 /// Où en est l'animation d'une touche.
